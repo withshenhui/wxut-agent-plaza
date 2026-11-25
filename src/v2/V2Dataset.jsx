@@ -5,7 +5,7 @@ import * as api from '../api/dataset';
 
 /* AI 数据工场（一期）：接入 → 清洗 → 标注(LabelStudio) → 数据集版本 → 导出 */
 const DEFAULT_STEPS = [['ingest', '数据接入'], ['clean', '清洗'], ['annot', '标注'], ['version', '数据集版本'], ['export', '导出']];
-const ALL_RULES = [['trim', '空白裁剪'], ['dedupe', '精确去重'], ['near_dedupe', '近重复去重'], ['mask_id', '身份证脱敏'], ['mask_phone', '手机号脱敏'], ['strip_html', '去 HTML 标签'], ['lower', '转小写']];
+const ALL_RULES = [['trim', '空白裁剪'], ['dedupe', '精确去重'], ['near_dedupe', '近重复去重'], ['mask_id', '身份证脱敏'], ['mask_phone', '手机号脱敏'], ['mask_email', '邮箱脱敏'], ['mask_url', '去链接'], ['strip_html', '去 HTML 标签'], ['strip_control', '去控制字符'], ['collapse_ws', '合并空白'], ['fullwidth_halfwidth', '全角转半角'], ['strip_repeat_punct', '去重复标点'], ['lower', '转小写'], ['drop_short', '过短丢弃']];
 const RULE_LABEL = Object.fromEntries(ALL_RULES);
 
 export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
@@ -236,6 +236,8 @@ function StepClean({ id, step, detail, reload, toast, busy, setBusy }) {
   useEffect(() => { setSel(null); setReport(null); }, [id, step]);
   if (step !== 'clean') return null;
   const toggle = (k) => setSel(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
+  const selectAll = () => setSel(ALL_RULES.map(([k]) => k));
+  const invert = () => { const all = ALL_RULES.map(([k]) => k); setSel(all.filter((k) => !cur.includes(k))); };
   const run = async () => {
     setBusy(true);
     try { const r = await api.runClean(id, cur.map((k) => ({ ruleType: k })), th); setReport(r); toast('清洗完成'); reload(); }
@@ -245,6 +247,13 @@ function StepClean({ id, step, detail, reload, toast, busy, setBusy }) {
     <div className="v2-card">
       <div style={{ fontSize: 14.5, fontWeight: 800, marginBottom: 4 }}>清洗（原始数据保留）</div>
       <div style={{ fontSize: 12, color: 'var(--p-t3)', marginBottom: 12 }}>勾选规则后运行；清洗结果写入「清洗后」字段，原始不删除</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>清洗规则</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="v2-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }} disabled={busy} onClick={selectAll}>全选</button>
+          <button className="v2-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }} disabled={busy} onClick={invert}>反选</button>
+        </div>
+      </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         {ALL_RULES.map(([k, lb]) => (
           <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, padding: '6px 12px', borderRadius: 9, border: '1px solid ' + (cur.includes(k) ? 'var(--el-primary)' : 'var(--p-line2)'), background: cur.includes(k) ? 'var(--p-fill)' : '#fff', cursor: 'pointer' }}>
