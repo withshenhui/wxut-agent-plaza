@@ -5,6 +5,13 @@ import * as api from '../api/dataset';
 
 /* AI 数据工场（一期）：接入 → 清洗 → 标注(LabelStudio) → 数据集版本 → 导出 */
 const DEFAULT_STEPS = [['ingest', '数据接入'], ['clean', '清洗'], ['annot', '标注'], ['version', '数据集版本'], ['export', '导出']];
+const STEP_DESC = {
+  '数据接入': '把素材导入数据集：上传 CSV/JSON/JSONL/TXT/DOCX/PDF（或从数仓入库），每行/每条为一个样本，作为清洗与标注的原料。',
+  '清洗': '对每条样本做去重、敏感信息脱敏、标准化等处理；原始文本保留，清洗结果写入「清洗后」字段。',
+  '标注': '把样本发到标注平台（LabelStudio）做人工/AI 标注（分类 / 问答质量 / NER），标完结果回填到数据集。',
+  '数据集版本': '把当前数据集冻结成一个不可变快照（可复现、可回溯）；同时记录「血缘」——它由哪次清洗规则、哪些标注结果、什么参数得来，保证微调可复现。',
+  '导出': '把某个版本导出为训练格式（Alpaca / ShareGPT / JSONL），用于校本/垂域大模型微调。',
+};
 const ALL_RULES = [['trim', '空白裁剪'], ['dedupe', '精确去重'], ['near_dedupe', '近重复去重'], ['mask_id', '身份证脱敏'], ['mask_phone', '手机号脱敏'], ['mask_email', '邮箱脱敏'], ['mask_url', '去链接'], ['strip_html', '去 HTML 标签'], ['strip_control', '去控制字符'], ['collapse_ws', '合并空白'], ['fullwidth_halfwidth', '全角转半角'], ['strip_repeat_punct', '去重复标点'], ['lower', '转小写'], ['drop_short', '过短丢弃']];
 const RULE_LABEL = Object.fromEntries(ALL_RULES);
 
@@ -19,12 +26,14 @@ export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
     return out.length ? out : DEFAULT_STEPS;
   })();
   const location = useLocation();
-  const routeId = (location.pathname.match(/^\/dataset\/(\d+)/) || [])[1];
+  // 路由驱动：#/dataset/{id}/{step}（step 为 DEFAULT_STEPS 的 key：ingest|clean|annot|version|export）
+  const routeMatch = location.pathname.match(/^\/dataset\/(\d+)(?:\/([a-z]+))?/);
+  const routeId = routeMatch ? routeMatch[1] : null;
+  const routeStep = routeMatch && routeMatch[2] ? routeMatch[2] : null;
   const cur = routeId ? Number(routeId) : null;    // 路由驱动：#/dataset/{id}
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
   const [detail, setDetail] = useState(null);
-  const [step, setStep] = useState('ingest');
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ name: '', description: '' });
   const [dq, setDq] = useState('');
@@ -34,8 +43,8 @@ export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
 
   const loadList = () => { setErr(''); api.listDatasets().then((d) => setList(d || [])).catch((e) => { setErr(e.message || '加载失败'); setList([]); }); };
   useEffect(() => { loadList(); }, []);
-  const loadDetail = (id, jump) => { setDetail(null); api.getDataset(id).then((d) => { setDetail(d); if (jump) { const dd = (d && d.dataset) || {}; const p = [(dd.item_count || 0) > 0, (dd.cleaned_count || 0) > 0, (dd.annotated_count || 0) > 0, ((d && d.versions) || []).length > 0]; const i = p.findIndex((x) => !x); setStep(STEPS[i < 0 ? 4 : i][0]); } }).catch((e) => { toast(e.message || '加载失败'); setDetail({ dataset: null }); }); };
-  useEffect(() => { if (cur != null) loadDetail(cur, true); }, [cur]);
+  const loadDetail = (id) => { setDetail(null); api.getDataset(id).then((d) => setDetail(d)).catch((e) => { toast(e.message || '加载失败'); setDetail({ dataset: null }); }); };
+  useEffect(() => { if (cur != null) loadDetail(cur); }, [cur]);
 
   if (location.pathname === '/dataset/manual') return <LSUsageManual onBack={() => navigate('/dataset')} />;
   if (!user && onNeedLogin) onNeedLogin && onNeedLogin('AI 数据工场需要登录后使用');
@@ -93,14 +102,14 @@ export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
               {filteredList.map((d) => (
                 <tr key={d.id}>
                   <td style={{ padding: '10px 12px', borderBottom: '1px solid var(--p-line2)' }}>
-                    <a className="v2-link" onClick={() => { navigate('/dataset/' + d.id); setStep('ingest'); }}>{d.name}</a>
+                    <a className="v2-link" onClick={() => { navigate('/dataset/' + d.id); }}>{d.name}</a>
                     {d.description ? <div style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 2 }}>{d.description}</div> : null}
                   </td>
                   <td style={TD}>{d.item_count ?? 0}</td>
                   <td style={TD}>{d.cleaned_count ?? 0}</td>
                   <td style={TD}>{d.annotated_count ?? 0}</td>
                   <td style={{ ...TD, color: 'var(--p-t4)', fontSize: 12 }}>{String(d.created_at || '').slice(0, 16).replace('T', ' ')}</td>
-                  <td style={TD}><button className="v2-link" onClick={() => { navigate('/dataset/' + d.id); setStep('ingest'); }}>进入</button><button className="v2-link danger" style={{ marginLeft: 10 }} onClick={() => doDelete(d)}>删除</button></td>
+                  <td style={TD}><button className="v2-link" onClick={() => { navigate('/dataset/' + d.id); }}>进入</button><button className="v2-link danger" style={{ marginLeft: 10 }} onClick={() => doDelete(d)}>删除</button></td>
                 </tr>
               ))}
             </tbody>
@@ -123,19 +132,27 @@ export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
   const ds = detail && detail.dataset;
   const dd = ds || {};
   const verCount = ((detail && detail.versions) || []).length;
-  const prog = [(dd.item_count || 0) > 0, (dd.cleaned_count || 0) > 0, (dd.annotated_count || 0) > 0, verCount > 0, verCount > 0];
-  // 步骤条按「顺序」染色：只有该步及其之前都完成才标绿；后面的步骤即便已有数据也不提前变绿
-  const frontier = prog.findIndex((x) => !x);
-  const doneAt = (i) => frontier === -1 || i < frontier;
+  const annotTasks = (detail && detail.annotTasks) || [];
+  // 标注完成：以后端汇总 annotated_count 为准，同时兼容用本数据集 annotTasks.done 判定（更可靠的实时信号）
+  const annotDone = (dd.annotated_count || 0) > 0 || annotTasks.some((t) => (t.done || 0) > 0);
+  // 每步按「自身完成信号」染色：已完成→绿(done)、当前步→高亮(live)、未完成→灰。
+  // 版本步与导出步同以「已有版本」为判据（导出无独立落库状态，版本是其前置/代理信号）。
+  const prog = [(dd.item_count || 0) > 0, (dd.cleaned_count || 0) > 0, annotDone, verCount > 0, verCount > 0];
+  const doneAt = (i) => !!prog[i];
   const stageIdx = [prog[0], prog[1], prog[2], prog[3]].findIndex((x) => !x);
   const stageLabel = stageIdx === -1 ? '已完成，可导出' : STEPS[stageIdx][1];
+  // 步骤取自路由；无 step 或 step 非法/被停用时，回退到「按进度第一未完成步」
+  const stepKeys = STEPS.map((s) => s[0]);
+  const defaultStep = (() => { const i = [prog[0], prog[1], prog[2], prog[3]].findIndex((x) => !x); return STEPS[i < 0 ? STEPS.length - 1 : i][0]; })();
+  const step = routeStep && stepKeys.includes(routeStep) ? routeStep : defaultStep;
   const stepIdx = STEPS.findIndex((s) => s[0] === step) + 1;
+  const goStep = (s) => { if (cur != null && s && s !== step) navigate('/dataset/' + cur + '/' + s); };
   const stepper = (
     <div className="v2t-stepper">
       {[['数据接入', '上传 / 数仓入库'], ['清洗', '去重 · 脱敏 · 标准化'], ['标注', 'AI数据工场标注'], ['数据集版本', '快照 · 血缘'], ['导出', 'Alpaca / ShareGPT / JSONL']].map((s, i) => (
         <React.Fragment key={s[0]}>
           {i > 0 && <div className={'v2t-st-line' + (doneAt(i - 1) ? ' done' : '')} />}
-          <div className={'v2t-st' + (stepIdx === i + 1 ? ' live' : doneAt(i) ? ' done' : '')} onClick={() => setStep(STEPS[i][0])} style={{ cursor: 'pointer' }}>
+          <div className={'v2t-st' + (stepIdx === i + 1 ? ' live' : doneAt(i) ? ' done' : '')} onClick={() => goStep(STEPS[i][0])} title={STEP_DESC[s[0]]} style={{ cursor: 'pointer' }}>
             <div className="dot">{i + 1}</div>
             <div><div className="s-lb">{s[0]}</div><div className="s-sub">{s[1]}</div></div>
           </div>
@@ -166,6 +183,11 @@ export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
         </div>
       )}
       {stepper}
+      {(() => { const nm = (STEPS.find((x) => x[0] === step) || [])[1]; return nm && STEP_DESC[nm] ? (
+        <div style={{ fontSize: 12.5, color: 'var(--p-t2)', margin: '10px 0 6px', lineHeight: 1.7 }}>
+          <b style={{ color: 'var(--aink)' }}>本步：{nm}</b> —— {STEP_DESC[nm]}
+        </div>
+      ) : null; })()}
       {ds && (
         <>
           <StepIngest id={cur} step={step} detail={detail} reload={reload} toast={toast} fileRef={fileRef} />
@@ -177,9 +199,9 @@ export function DataWorkshop({ toast, user, onNeedLogin, resolved }) {
       )}
       {ds && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18 }}>
-          <button className="v2-btn ghost" disabled={stepIdx <= 1} onClick={() => setStep(STEPS[stepIdx - 2][0])}><Icon name="back" size={13} /> 上一步</button>
+          <button className="v2-btn ghost" disabled={stepIdx <= 1} onClick={() => goStep(STEPS[stepIdx - 2][0])}><Icon name="back" size={13} /> 上一步</button>
           {stepIdx < STEPS.length
-            ? <button className="v2-btn primary" onClick={() => setStep(STEPS[stepIdx][0])}>下一步：{STEPS[stepIdx][1]} <Icon name="chevR" size={13} /></button>
+            ? <button className="v2-btn primary" onClick={() => goStep(STEPS[stepIdx][0])}>下一步：{STEPS[stepIdx][1]} <Icon name="chevR" size={13} /></button>
             : <span style={{ fontSize: 12.5, color: 'var(--p-t4)' }}>已到最后一步，完成导出即结束</span>}
         </div>
       )}
@@ -481,7 +503,7 @@ function StepAnnot({ id, step, detail, reload, toast, resRef, onOpenManual }) {
         <Modal title="新建标注任务" width={560} onClose={() => setOpen(false)}
           footer={<><button className="v2-btn ghost" onClick={() => setOpen(false)}>取消</button><button className="v2-btn" disabled={busy} onClick={doCreate}>创建</button></>}>
           <div className="v2-fm-row"><span className="v2-fm-label req">任务名</span><div className="v2-fm-body"><input className="v2-fm-i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如：问答质量标注" /></div></div>
-          <div className="v2-fm-row"><span className="v2-fm-label">模板</span><div className="v2-fm-body"><select className="v2-select" value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}><option value="text_classification">文本分类</option><option value="qa_quality">问答质量</option><option value="ner">实体标注(NER)</option></select></div></div>
+          <div className="v2-fm-row"><span className="v2-fm-label">模板<InfoTip text="按标注目标选：文本分类=给整条文本打类别标签；问答质量=判定「问题-回答」优劣/打分；实体标注(NER)=在文本中框出人名/机构/地点等实体。选后可在 LabelStudio 里再细调具体标签。" /></span><div className="v2-fm-body"><select className="v2-select" title="文本分类=给整条文本打类别标签；问答质量=对「问题-回答」对判优劣/打分（用于偏好数据）；实体标注(NER)=在文本中框出人名/机构/地点等实体并给类型" value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}><option value="text_classification">文本分类</option><option value="qa_quality">问答质量</option><option value="ner">实体标注(NER)</option></select><div style={{ fontSize: 11.5, color: "var(--p-t4)", marginTop: 4, lineHeight: 1.6 }}>文本分类＝整条文本打类别标签 · 问答质量＝对问答对判优劣/打分 · 实体标注(NER)＝框出实体并给类型</div></div></div>
           <div className="v2-fm-row"><span className="v2-fm-label">标注说明</span><div className="v2-fm-body"><input className="v2-fm-i" value={form.instruction} onChange={(e) => setForm({ ...form, instruction: e.target.value })} placeholder="给标注员的说明" /></div></div>
         </Modal>
       )}
