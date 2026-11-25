@@ -226,6 +226,18 @@ function StepIngest({ id, step, detail, reload, toast, fileRef }) {
   );
 }
 
+/* 专业字段可见提示图标：内联描边 SVG（ⓘ）+ 原生 title 说明 */
+function InfoTip({ text }) {
+  return (
+    <span title={text} style={{ display: 'inline-flex', alignItems: 'center', marginLeft: 4, color: 'var(--p-t3)', cursor: 'help', verticalAlign: 'middle' }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5M12 7.8h.01" />
+      </svg>
+    </span>
+  );
+}
+
 /* ===== 步骤2：清洗 ===== */
 function StepClean({ id, step, detail, reload, toast, busy, setBusy }) {
   const init = detail && detail.rules ? detail.rules.map((r) => r.rule_type) : ['trim', 'dedupe', 'mask_id', 'mask_phone', 'strip_html'];
@@ -240,13 +252,20 @@ function StepClean({ id, step, detail, reload, toast, busy, setBusy }) {
   const invert = () => { const all = ALL_RULES.map(([k]) => k); setSel(all.filter((k) => !cur.includes(k))); };
   const run = async () => {
     setBusy(true);
-    try { const r = await api.runClean(id, cur.map((k) => ({ ruleType: k })), th); setReport(r); toast('清洗完成'); reload(); }
+    const t0 = Date.now();
+    try { const r = await api.runClean(id, cur.map((k) => ({ ruleType: k })), th); setReport({ ...r, ms: Date.now() - t0 }); toast('清洗完成'); reload(); }
     catch (e) { toast(e.message || '清洗失败'); } finally { setBusy(false); }
   };
   return (
     <div className="v2-card">
       <div style={{ fontSize: 14.5, fontWeight: 800, marginBottom: 4 }}>清洗（原始数据保留）</div>
       <div style={{ fontSize: 12, color: 'var(--p-t3)', marginBottom: 12 }}>勾选规则后运行；清洗结果写入「清洗后」字段，原始不删除</div>
+      {report && (
+        <div className="v2-notice blue">
+          <Icon name="check" size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>清洗完成 · 原始 {report.total} 条 → 保留 {report.cleaned} 条、丢弃 {report.dropped} 条 · 耗时 {report.ms != null ? report.ms : '—'} ms · 结果写入「清洗后」字段（原始数据保留）</span>
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>清洗规则</span>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -263,15 +282,15 @@ function StepClean({ id, step, detail, reload, toast, busy, setBusy }) {
       </div>
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', margin: '2px 0 14px' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>近重复阈值(汉明距离)</span>
+          <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>近重复阈值(汉明距离)<InfoTip text="相似样本指纹不同位数的容差：0=几乎完全相同才算重复，值越大判重越宽松；常用 3" /></span>
           <input className="v2-fm-i" style={{ width: 56 }} type="number" min="0" max="16" value={th.nearDupThreshold} onChange={(e) => setTh({ ...th, nearDupThreshold: e.target.value })} title="越小越严格（0=几乎完全相同才算重复）" />
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>近重复生效最小长度</span>
+          <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>近重复生效最小长度<InfoTip text="短于该长度的样本不参与近重复判定，避免误删过短文本；常用 6" /></span>
           <input className="v2-fm-i" style={{ width: 56 }} type="number" min="0" value={th.minLen} onChange={(e) => setTh({ ...th, minLen: e.target.value })} title="短于该长度的样本不参与近重复判定，避免误删" />
         </div>
       </div>
-      <button className="v2-btn" disabled={busy || cur.length === 0} onClick={run}>{busy ? '清洗中…' : '运行清洗'}</button>
+      <button className="v2-btn" disabled={busy || cur.length === 0} onClick={run}>{busy ? '清洗中，请稍候…' : '运行清洗'}</button>
       {report && (
         <div style={{ marginTop: 14 }}>
           <div className="v2-notice blue">本次清洗：共 {report.total} 条 → 保留 {report.cleaned} 条、丢弃 {report.dropped} 条。</div>
