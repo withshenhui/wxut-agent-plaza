@@ -7,7 +7,7 @@ import { Icon, AgentAvatar, useToast, IconBuilding, Pager } from './ui.jsx';
 import { getAgentDetail } from '../api/agent';
 import { getPublicConfig } from '../api/config';
 import { useV2User } from './V2User.jsx';
-import { InsightHome, FundingWorkbench } from './V2Insight.jsx';
+import { InsightHome, FundingWorkbench, NoDataScope } from './V2Insight.jsx';
 import { SceneWorkbench } from './V2Scene.jsx';
 import V2Teacher from './V2Teacher.jsx';
 import V2Knowledge from './V2Knowledge.jsx';
@@ -30,16 +30,36 @@ marked.use({
   gfm: true,
   renderer: { html(token) { return escapeHtml2(token.text); } },
 });
-export function renderMd(text, maxRef) {
+/**
+ * 收集「真实存在引用卡」的编号集合。
+ * refs 可为：引用数组（[{no}]，推荐）| 数字（旧的 maxRef 口径，兼容旧调用）| falsy（无引用）。
+ * 只把确实有卡的编号视为可点，避免正文 [n] 点到不存在的卡。
+ */
+function refSetOf(refs) {
+  if (Array.isArray(refs)) {
+    const s = new Set();
+    refs.forEach((c) => { const n = Number(c && c.no); if (n >= 1) s.add(n); });
+    return s;
+  }
+  if (typeof refs === 'number' && refs > 0) {
+    const s = new Set();
+    for (let i = 1; i <= refs; i++) s.add(i);
+    return s;
+  }
+  return new Set();
+}
+export function renderMd(text, refs) {
   // 净化旧版历史数据中拼接的 HTML 尾注（改为 note 字段渲染）
   const cleaned = String(text || '').replace(/\n*<div class="v2-note-line">[\s\S]*?<\/div>\s*$/g, '').trim();
   try {
     let html = marked.parse(cleaned);
-    // 正文里的引用标记 [n] → 可点击上标徽章（仅当该消息带引用数据时，编号越界保持原样）
-    if (maxRef > 0) {
+    // 正文里的引用标记 [n] → 可点击上标徽章：仅当该编号确有引用卡（no 一一对应）时渲染为可点，
+    // 缺失编号（后端/模型越界产生的 [n]）保持原样纯文本，杜绝「点了没反应」。
+    const refs0 = refSetOf(refs);
+    if (refs0.size > 0) {
       html = html.replace(/\[(\d{1,2})\]/g, (m0, d) => {
         const no = Number(d);
-        return no >= 1 && no <= maxRef
+        return refs0.has(no)
           ? `<sup class="v2-cref" data-ref="${no}" title="查看引用出处">[${no}]</sup>`
           : m0;
       });
@@ -129,16 +149,17 @@ function gateCheck(feature, { user, perms, requireLogin, setLoginPrompt, setPerm
 /** 顶栏导航：完全由功能注册表驱动（V2App 统一加载 resolved 后经 prop 传入）。
  *  加载期间（resolved===undefined）不渲染链接，避免闪现待隐藏项。 */
 /** 系统信息（后台「基础配置」site_name / site_subtitle / site_logo / site_footer）——模块级缓存，全站一次加载 */
-const SITE_DEFAULTS = { name: '锡职大AI中台', subtitle: 'WXUT AI Center', logo: './v2-logo.png?v=2', footer: '© 2026 Wuxi University of Technology' };
+const SITE_DEFAULTS = { name: '锡职大AI中台', subtitle: 'WXUT AI Center', logo: './v2-logo.png?v=2', footer: '© 2026 Wuxi University of Technology', email: 'dcc@wxit.edu.cn' };
 let siteCache = null;
 export function useSiteConfig() {
   const [site, setSite] = useState(siteCache || SITE_DEFAULTS);
   useEffect(() => {
     if (siteCache) return;
     const get = (k) => getPublicConfig(k).then((d) => (d && d.configValue) || '').catch(() => '');
-    Promise.all([get('site_name'), get('site_subtitle'), get('site_logo'), get('site_footer')]).then(([n, st, lg, f]) => {
+    Promise.all([get('site_name'), get('site_subtitle'), get('site_logo'), get('site_footer'), get('contact.email')]).then(([n, st, lg, f, em]) => {
       siteCache = { name: n || SITE_DEFAULTS.name, subtitle: st || SITE_DEFAULTS.subtitle,
-        logo: (lg || '').trim() || SITE_DEFAULTS.logo, footer: (f || '').trim() || SITE_DEFAULTS.footer };
+        logo: (lg || '').trim() || SITE_DEFAULTS.logo, footer: (f || '').trim() || SITE_DEFAULTS.footer,
+        email: (em || '').trim() || SITE_DEFAULTS.email };
       setSite(siteCache);
       try {
         if (n) document.title = n;
@@ -248,7 +269,7 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide }) {
           <div className="v2-foot-col">
             <div className="h">联系我们</div>
             <div className="lnk" style={{ cursor: 'default' }}>信息化与数据服务中心</div>
-            <div className="lnk" style={{ cursor: 'default' }}>dcc@wxit.edu.cn</div>
+            <div className="lnk" style={{ cursor: 'default' }}>{site.email}</div>
             <div className="lnk" style={{ cursor: 'default' }}>工作日 8:30 – 17:00</div>
           </div>
         </div>
@@ -262,11 +283,11 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide }) {
 }
 
 /* ============ 首页 hero ============ */
-/* 首页锡锡：气泡文案轮播（打字机 + 换句） */
-const HERO_BUBBLES = [
+/* 首页锡锡：气泡文案轮播（打字机 + 换句）；学院数为动态，不写死 */
+const heroBubbles = (collegeN) => [
   { b: '我是锡锡，你的校园 AI 助手', sub: '学习答疑 · 制度查询 · 数据洞察' },
   { b: '想查学院数据？问我呀', sub: '在校生 · 归寝 · 请假 · 消费 · 科研' },
-  { b: '我接入了全校数仓', sub: '11 个学院 + 教职工 + 领导看板' },
+  { b: '我接入了全校数仓', sub: (collegeN > 0 ? `${collegeN} 个学院` : '各学院') + ' + 教职工 + 领导看板' },
   { b: '制度文件也可以问我', sub: '党建 / 教学 / 科研 / 人事 8 大类' },
 ];
 
@@ -275,10 +296,20 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
   const isXixi = agents.find((a) => Number(a.id) === 111);
   const tryXixi = () => { isXixi ? onChat(isXixi) : onXixiBlocked && onXixiBlocked(); };
   const visits = agents.reduce((s, a) => s + (a.visitCount || 0), 0);
-  const college = agents.filter((a) => a.categoryKey === 'college').length;
+  // 首页统计：RAG 知识库规模 + MCP 工具数（与「AI 数据洞察 · 全局洞察」同口径，来自 /insight/overview）
+  const [ov, setOv] = useState(null);
+  useEffect(() => {
+    const tk = localStorage.getItem('user_token') || localStorage.getItem('admin_token');
+    fetch(`${API_BASE}/insight/overview`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
+      .then((r) => r.json()).then((j) => setOv(j && j.data ? j.data : null)).catch(() => setOv(null));
+  }, []);
+  const kbLibs = ov && ov.kb && ov.kb.libs != null ? Number(ov.kb.libs) : null;
+  const mcpTools = ov && ov.mcpTools != null ? Number(ov.mcpTools) : 84;
   const [bIdx, setBIdx] = useState(0);
   const [typed, setTyped] = useState('');
-  const cur = HERO_BUBBLES[bIdx];
+  const collegeN = agents.filter((a) => a.categoryKey === 'college').length;
+  const bubbles = heroBubbles(collegeN);
+  const cur = bubbles[bIdx];
   useEffect(() => {
     setTyped('');
     let i = 0;
@@ -288,7 +319,7 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
       setTyped(full.slice(0, i));
       if (i >= full.length) clearInterval(t);
     }, 90);
-    const swap = setTimeout(() => setBIdx((n) => (n + 1) % HERO_BUBBLES.length), 4200);
+    const swap = setTimeout(() => setBIdx((n) => (n + 1) % bubbles.length), 4200);
     return () => { clearInterval(t); clearTimeout(swap); };
   }, [bIdx]);
   return (
@@ -319,7 +350,8 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
           <div className="v2-hero-stats">
             <div className="v2-hstat"><div className="v">{agents.length}</div><div className="k">智能体</div></div>
             <div className="v2-hstat"><div className="v">{visits.toLocaleString()}</div><div className="k">累计访问</div></div>
-            <div className="v2-hstat"><div className="v">{college}</div><div className="k">学院锡锡导员</div></div>
+            <div className="v2-hstat"><div className="v">{kbLibs != null ? kbLibs.toLocaleString() : '—'}</div><div className="k">RAG 知识库</div></div>
+            <div className="v2-hstat"><div className="v">{mcpTools.toLocaleString()}</div><div className="k">MCP 工具</div></div>
           </div>
         </div>
         <div className="v2-hero-side">
@@ -339,8 +371,14 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
 }
 
 /* ============ 广场 ============ */
-function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, onXixiBlocked }) {
-  const [cat, setCat] = useState('全部');
+function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, onXixiBlocked, cat = '全部', onCat }) {
+  const [showTop, setShowTop] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 400);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   // 广场只展示"可用/建设中"的智能体：过滤掉已下架（status=0），避免下架项混入列表与计数
   const vis = agents.filter((a) => a.status !== 0);
   const labels = ['全部', ...cats.map((c) => c.label)];
@@ -361,6 +399,11 @@ function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, onXixiBlocked }) {
   return (
     <>
       <Hero agents={agents} onChat={onChat} onSearch={setQ} q={q} onXixiBlocked={onXixiBlocked} />
+      {showTop && (
+        <button className="v2-to-top" title="回到顶部" aria-label="回到顶部" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5" /><path d="M5 12l7-7 7 7" /></svg>
+        </button>
+      )}
       <div className="v2-body">
         <div className="v2-dev-banner">
           <div className="ic"><Icon name="code" size={22} /></div>
@@ -372,7 +415,7 @@ function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, onXixiBlocked }) {
         </div>
         <div className="v2-cat-chips">
           {labels.map((l) => (
-            <span key={l} className={`v2-chip${cat === l ? ' on' : ''}`} onClick={() => setCat(l)}>
+            <span key={l} className={`v2-chip${cat === l ? ' on' : ''}`} onClick={() => onCat && onCat(l)}>
               {l}<span className="n">{cnt(l)}</span>
             </span>
           ))}
@@ -478,7 +521,7 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
                 {m.sender === 'user'
                   ? <div dangerouslySetInnerHTML={{ __html: escapeHtml2(m.content).replace(/\n/g, '<br>') }} />
                   : m.content
-                    ? <div dangerouslySetInnerHTML={{ __html: renderMd(m.content, m.citations ? m.citations.length : 0) }} onClick={jumpToCite} />
+                    ? <div dangerouslySetInnerHTML={{ __html: renderMd(m.content, m.citations) }} onClick={jumpToCite} />
                     : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>}
                 {m.sender === 'agent' && !m.streaming && m.citations && m.citations.length > 0 && (
                   <div className="v2-cites">
@@ -578,9 +621,12 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
 }
 
 /* ============ 模型服务 ============ */
+/* 模型调用示例的网关 base：后台「基础配置」可改（llm.gateway_base_local / llm.gateway_base_cloud） */
+const LLM_GW_DEF = { local: 'https://aiask.wxut.edu.cn/llm/v1/chat/completions', cloud: 'https://zhenze-huhehaote.cmecloud.cn/v1/chat/completions' };
+let LLM_GW = { ...LLM_GW_DEF };
 function curlOf(m) {
   const isLocal = (m.provider || '').includes('一体机');
-  const base = isLocal ? 'https://aiask.wxut.edu.cn/llm/v1/chat/completions' : 'https://zhenze-huhehaote.cmecloud.cn/v1/chat/completions';
+  const base = isLocal ? LLM_GW.local : LLM_GW.cloud;
   return `curl --location "${base}" \
   --header "Content-Type: application/json" \
   --header "Authorization: Bearer api_key" \
@@ -622,6 +668,21 @@ function Models({ toast }) {
     setSelBox(r ? { left: r.left, width: r.width, navH } : null);
   };
   const [copied, setCopied] = useState('');
+  // 网关 base 从后台配置读取（缺省用内置），供 curl 示例使用
+  const [, setGwTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([getPublicConfig('llm.gateway_base_local'), getPublicConfig('llm.gateway_base_cloud')])
+      .then(([a, b]) => {
+        if (!alive) return;
+        LLM_GW = {
+          local: ((a && a.configValue) || '').trim() || LLM_GW_DEF.local,
+          cloud: ((b && b.configValue) || '').trim() || LLM_GW_DEF.cloud,
+        };
+        setGwTick((n) => n + 1);
+      }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [fProv, setFProv] = useState({});   // 左侧筛选：供应商
   const [fType, setFType] = useState({});   // 左侧筛选：模型类型
   const [page, setPage] = useState(1);
@@ -781,7 +842,7 @@ function Models({ toast }) {
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--aink)', margin: '2px 0 7px' }}>调用前提</div>
                 <div style={{ fontSize: 12.5, color: 'var(--p-t2)', lineHeight: 1.8, marginBottom: 14 }}>
                   · 本平台模型经<b>统一网关代理</b>调用，各学院智能体默认使用平台当前生效模型（后台可切换），无需自行申请密钥<br />
-                  · 教师个人开发场景如需直连 API，请联系<b>信息化与数据服务中心</b>（dcc@wxut.edu.cn）开通 API Key 与调用权限<br />
+                  · 教师个人开发场景如需直连 API，请联系<b>信息化与数据服务中心</b>（dcc@wxit.edu.cn）开通 API Key 与调用权限<br />
                   · 下述示例中的 <code style={{ background: 'var(--p-fill)', borderRadius: 4, padding: '1px 6px', fontSize: 11.5 }}>model</code> 参数需与本页模型名完全一致
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '2px 0 7px' }}>
@@ -1041,7 +1102,8 @@ function CampusPage() {
   ];
   const mods = [
     { ic: 'spark', t: '智能体广场', d: '聚合全校智能体，按学院与场景分类，一处入口即用。' },
-    { ic: 'college', t: '学院锡锡导员', d: '11 个学院各有专属导员，实时回答本学院学生数据问题。' },
+    { ic: 'college', t: 'RAG 知识库', d: '制度、校情等知识入库，混合检索 + 重排，回答附原文出处。' },
+    { ic: 'chat', t: 'MCP 数据服务', d: '学院学生数据经 MCP 工具实时查询，随权限返回本校/本院数据。' },
     { ic: 'network', t: '全校数据查询', d: '面向校领导与管理部门，跨学院汇总数据一问即得。' },
     { ic: 'chart', t: 'AI 数据洞察', d: '资助 / 安全 / 学业 / 心理 / 就业五个分析工作台，红黄绿灯识别关注线索。' },
     { ic: 'doclog', t: 'AI 教师工作台', d: '数仓字段自动带出、材料 AI 起草、按原版式一键导出 Word。' },
@@ -1169,7 +1231,7 @@ function GuestGate({ onLogin }) {
           <div className="gg-title">请登录后使用</div>
           <div className="gg-desc">平台功能与数据仅对校内师生开放，请使用学校统一身份认证登录。</div>
           <button className="v2-btn gg-btn" onClick={onLogin}>统一身份认证登录</button>
-          <div className="gg-note">登录遇到问题？请联系信息化与数据服务中心 · dcc@wxut.edu.cn</div>
+          <div className="gg-note">登录遇到问题？请联系信息化与数据服务中心 · dcc@wxit.edu.cn</div>
         </div>
       </div>
     </div>
@@ -1218,6 +1280,7 @@ export default function V2App() {
   const site = useSiteConfig();
   const [agents, setAgents] = useState([]);
   const [cats, setCats] = useState([]);
+  const [plazaCatKey, setPlazaCatKey] = useState('');  // 首页分类 tab 路由化：#/plaza/{categoryKey}
   const [q, setQ] = useState('');
   const [chatAgent, setChatAgent] = useState(null);
   const [loadErr, setLoadErr] = useState(null);
@@ -1225,6 +1288,9 @@ export default function V2App() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, guest, casLogin, logout, requireLogin, hasPerm, dataScope } = useV2User();
+  // 数据洞察工作台的数据范围门：账号须有「本院(college，且知学院名)」或「全校(all)」；
+  // 否则进入任一分析工作台直接提示、不渲染任何面板（功能权限已在点击入口 onOpenWorkbench 判定）。
+  const insightDataOk = !!user && (dataScope === 'all' || (dataScope === 'college' && !!user.collegeName));
   // 敏感操作引导弹窗：{msg, kind} kind='login'(未登录引导登录) | 'perm'(已登录但无权限，纯提示)
   const [prompt, setPrompt] = useState(null);
   const setLoginPrompt = (msg) => setPrompt({ msg, kind: 'login' });
@@ -1394,6 +1460,8 @@ export default function V2App() {
     setChatAgent(null);
     const segs = location.pathname.replace(/^\/+/, '').split('/');
     const p = segs[0] || 'plaza';
+    // 首页分类 tab 路由化：#/plaza/{categoryKey}（收藏/刷新/前进后退可还原所选分类）
+    if (p === 'plaza') setPlazaCatKey(segs[1] || '');
     // 开发平台·操作指南路由化（#/dev/guide）：可分享/前进后退；离开则关闭
     const wantDevGuide = p === 'dev' && segs[1] === 'guide';
     if (!wantDevGuide) setShowGuide(false);
@@ -1444,6 +1512,14 @@ export default function V2App() {
     navigate(p === 'plaza' ? '/' : `/${p}`, { replace: true });
     window.scrollTo(0, 0);
   }, [navigate]);
+
+  // 首页分类 tab：label ↔ categoryKey 互转 + 地址栏同步
+  const plazaCatLabel = plazaCatKey ? (((cats.find((c) => c.categoryKey === plazaCatKey) || {}).label) || '全部') : '全部';
+  const onPlazaCat = useCallback((label) => {
+    const key = label === '全部' ? '' : (((cats.find((c) => c.label === label) || {}).categoryKey) || '');
+    setPlazaCatKey(key);
+    navigate(key ? `/plaza/${key}` : '/plaza');
+  }, [cats, navigate]);
 
   // V1 同款智能体唤起：externalUrl 外跳(带 sys.user_id)/college-query 进 V2 流式对话/其余进 V2 对话
   const launch = useCallback((a) => {
@@ -1527,7 +1603,7 @@ export default function V2App() {
       {loadErr && <div className="v2-body"><div className="v2-empty">实时数据加载失败：{loadErr}</div></div>}
       {page === 'plaza' && (agents.length === 0 && !loadErr
         ? <div className="v2-body" style={{ paddingTop: 120 }}><XixiLoading text="锡锡正在为您准备广场…" /></div>
-        : <Plaza agents={agents} cats={cats} q={q} setQ={setQ} onChat={launch} onNav={guardNav} toast={toast} onXixiBlocked={() => setPermPrompt('全校锡锡面向校领导与管理员开放')} />)}
+        : <Plaza agents={agents} cats={cats} q={q} setQ={setQ} onChat={launch} onNav={guardNav} toast={toast} cat={plazaCatLabel} onCat={onPlazaCat} onXixiBlocked={() => setPermPrompt('全校锡锡面向校领导与管理员开放')} />)}
       {page === 'models' && <Models toast={toast} />}
       {page === 'insight' && !workbench && (
         <InsightHome resolved={resolved} tab={insightTab} setTab={(t) => { setInsightTab(t); navigate(t === 'workbench' ? '/insight/scenes' : '/insight', { replace: true }); }} perms={user ? (user.perms || []) : []} onOpenWorkbench={(w) => {
@@ -1540,13 +1616,16 @@ export default function V2App() {
           navigate('/insight/' + w.key);
         }} />
       )}
-      {page === 'insight' && workbench === 'funding' && (
+      {page === 'insight' && workbench && !insightDataOk && (
+        <NoDataScope loggedIn={!!user} onLogin={casLogin} onBack={() => { setWorkbench(null); navigate('/insight'); }} />
+      )}
+      {page === 'insight' && workbench === 'funding' && insightDataOk && (
         <FundingWorkbench toast={toast} user={user} canExport={hasPerm('insight.export')} dataScope={dataScope} onBack={() => { setWorkbench(null); navigate('/insight'); }} />
       )}
-      {page === 'insight' && workbench === 'employment' && (
+      {page === 'insight' && workbench === 'employment' && insightDataOk && (
         <EmploymentWorkbench toast={toast} user={user} dataScope={dataScope} onBack={() => { setWorkbench(null); navigate('/insight'); }} />
       )}
-      {page === 'insight' && ['safety', 'academic', 'mental'].includes(workbench) && (
+      {page === 'insight' && ['safety', 'academic', 'mental'].includes(workbench) && insightDataOk && (
         <SceneWorkbench sceneKey={workbench} toast={toast} user={user} canExport={hasPerm('insight.export')} dataScope={dataScope} onBack={() => { setWorkbench(null); navigate('/insight'); }} />
       )}
       {page === 'dev' && (showGuide

@@ -120,7 +120,7 @@ function AiBubble({ m, send, toolStatus }) {
   return (
     <div className="wx-bubble v2-md">
       {text
-        ? <div dangerouslySetInnerHTML={{ __html: renderMd(text, m.citations ? m.citations.length : 0) }} onClick={jumpToCite} />
+        ? <div dangerouslySetInnerHTML={{ __html: renderMd(text, m.citations) }} onClick={jumpToCite} />
         : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>}
       {/* 引用卡置于气泡内：jumpToCite 依赖 closest('.v2-bubble, .wx-bubble') 内查找 .v2-cite（移动气泡用 .wx-bubble） */}
       {!m.streaming && m.citations && m.citations.length > 0 && (
@@ -163,7 +163,7 @@ const S = {
     borderBottom: '1px solid #E6ECF3', flex: '0 0 auto' },
   back: { display: 'inline-flex', alignItems: 'center', border: 'none', background: 'transparent',
     color: '#4A6CF7', fontSize: 13.5, padding: '6px 4px', cursor: 'pointer', flex: '0 0 auto' },
-  headMid: { flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  headMid: { color:'var(--el-primary)', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 },
   headName: { fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   hist: { flex: '0 0 auto', border: '1px solid #E6ECF3', background: '#F7F9FC', color: '#4A5A6E',
     fontSize: 13, padding: '6px 12px', borderRadius: 16, cursor: 'pointer' },
