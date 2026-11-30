@@ -477,7 +477,7 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
   // 对话内核（会话/历史/保存/欢迎语/三协议 SSE/删除/placeholder）与移动全页共用同一 hook
   const {
     convs, activeId, setActiveId, msgs, input, setInput, send, newChat, delConv,
-    loading, toolStatus, suggestions, phPool, phIdx, isRag, isEmp, gw, empProfile, currentModel, bottomRef,
+    loading, toolStatus, suggestions, phPool, phIdx, isRag, isEmp, isIndustry, gw, empProfile, currentModel, bottomRef,
     ctxLevel, ctxPct, ctxBlocked,
   } = useAgentChat(agent, { user, onNeedLogin });
 
@@ -602,12 +602,16 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
               ? <div className="v2-kvv"><span className="k">匹配引擎</span><span className="v">学籍画像 + 岗位库</span></div>
               : isRag
               ? <div className="v2-kvv"><span className="k">知识引擎</span><span className="v">RAG 检索 + 原文引用</span></div>
+              : isIndustry
+              ? <div className="v2-kvv"><span className="k">资讯引擎</span><span className="v">公开行业渠道 + 要点综述</span></div>
               : <div className="v2-kvv"><span className="k">MCP 服务</span><span className="v" style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 11.5 }}>{gw || '—'}</span></div>}
             <div className="v2-kvv"><span className="k">累计访问</span><span className="v">{(agent.visitCount || 0).toLocaleString()} 次</span></div>
             {isEmp
               ? <div className="v2-kvv"><span className="k">岗位库更新</span><span className="v">主流招聘网站 · 每日自动同步</span></div>
               : isRag
               ? <div className="v2-kvv"><span className="k">知识库更新</span><span className="v">部门维护 · 即时生效</span></div>
+              : isIndustry
+              ? <div className="v2-kvv"><span className="k">资讯更新</span><span className="v">采集器每 30 分钟一轮</span></div>
               : <div className="v2-kvv"><span className="k">数据更新</span><span className="v">每日自动同步</span></div>}
           </div>
         </div>
@@ -622,6 +626,10 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
               ? <>① 直接用自然语言提问，如「{phPool[phIdx % phPool.length] || '教师请假流程是什么'}」。<br />
                  ② 回答附「原文引用」，点击编号可查看出处文档与条款，重要事项请以原文为准。<br />
                  ③ 库内没有的问题会如实说明，建议咨询对应主管部门。</>
+              : isIndustry
+              ? <>① 直接说「智能制造最近有什么动态」「集成电路本周要闻」，按学校专业集群聚合行业公开资讯。<br />
+                 ② 每条资讯附要点综述与原文链接，引用编号可对照卡片；资讯仅供参考，以原文为准。<br />
+                 ③ 采集器每 30 分钟更新一轮，暂无入库时会如实说明，可换时间窗或行业域再问。</>
               : <>① 直接用自然语言提问，如「查一下机械学院昨天的晚归人数」。<br />
                  ② 涉及个人信息的查询仅限授权岗位，结果请勿外传。<br />
                  ③ 数据来自学校数仓，考勤类数据约有 1–2 天同步延迟。</>}

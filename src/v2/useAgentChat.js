@@ -398,7 +398,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     send, newChat, delConv,
     loading, toolStatus,
     suggestions, phPool, phIdx,
-    isRag, isEmp, gw, empProfile, currentModel,
+    isRag, isEmp, isIndustry, gw, empProfile, currentModel,
     bottomRef,
     // 对话长度提示（一期）：三档级别 / 百分比 / 是否被发送前预检拦下
     ctxLimit, ctxLevel: ctx.level, ctxPct, ctxBlocked: blocked,
