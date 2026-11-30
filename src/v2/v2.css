@@ -1157,6 +1157,22 @@ select.v2t-inp{cursor:pointer}
 .emp-score .n{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800}
 @media (max-width:900px){.emp-why{grid-template-columns:1fr}.emp-jobs,.emp-intent{max-width:100%}}
 
+/* 行业资讯卡片（对话气泡下方，仿 emp-job 视觉：白卡/14px 圆角/四级灰） */
+.ind-news { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; max-width: 92%; }
+.ind-news-hint { font-size: 12.5px; color: var(--p-t3); }
+.ind-item { display: flex; gap: 10px; background: #fff; border: 1px solid var(--p-line, #E5E8F0); border-radius: 14px; padding: 12px 14px; }
+.ind-n { flex-shrink: 0; font-size: 12px; font-weight: 600; color: #4A6CF7; font-family: ui-monospace, Menlo, monospace; padding-top: 2px; }
+.ind-body { flex: 1; min-width: 0; }
+.ind-t { display: block; font-size: 13.5px; font-weight: 600; color: var(--aink, #1F2430); text-decoration: none; line-height: 1.5; }
+.ind-t:hover { color: #4A6CF7; }
+.ind-s { font-size: 12.5px; color: var(--p-t2, #5A6272); line-height: 1.65; margin-top: 4px; }
+.ind-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.ind-src { font-size: 11.5px; color: var(--p-t4, #9AA1B0); }
+.ind-link { font-size: 12px; color: #4A6CF7; text-decoration: none; margin-left: auto; }
+.ind-link:hover { text-decoration: underline; }
+.ind-foot { font-size: 11.5px; color: var(--p-t4, #9AA1B0); }
+@media (max-width:900px){.ind-news{max-width:100%}}
+
 /* 填表页 · 上传文件自动回填面板 */
 .v2t-parse{border:1.5px dashed var(--p-line2,#CBD5E1);border-radius:12px;padding:16px 14px;text-align:center;cursor:pointer;transition:all .15s;background:#FAFBFD}
 .v2t-parse:hover{border-color:var(--v2-primary,#4A6CF7);background:#F5F8FF}

@@ -4,6 +4,7 @@ import { useTypewriter } from './useTypewriter.js';
 import { AgentAvatar, Icon } from './ui.jsx';
 import { renderMd, jumpToCite, escapeHtml2 } from './V2App.jsx';
 import { EmploymentIntentCard, EmploymentJobCards, StudentProfileCard } from './V2Employment.jsx';
+import { IndustryNewsCards } from './V2Industry.jsx';
 import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard } from './ctxLimitUi.jsx';
 
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
@@ -161,6 +162,7 @@ function AiBubble({ m, send, toolStatus, onNewChat }) {
       )}
       {/* 岗位卡等"思考"结束（正文开始/回复完成）后再出现，避免与思考提示同时在场 */}
       {m.jobs && m.jobs.length > 0 && (m.content || !m.streaming) && <EmploymentJobCards jobs={m.jobs} onAsk={(q) => send(q)} />}
+      {m.news && m.news.length > 0 && (m.content || !m.streaming) && <IndustryNewsCards news={m.news} />}
       {!m.streaming && m.note && <div className="v2-note-line">{m.note}</div>}
     </div>
   );

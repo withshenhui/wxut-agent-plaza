@@ -37,7 +37,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
   const [convs, setConvs] = useState(() => loadConvs(agent.id));
   // 就业助手：进入即呈现"欢迎词 + 意向卡"，不自动恢复上次会话（历史仍保留在左栏，可点开）
   const [activeId, setActiveId] = useState(() => (
-    agent.agentType === 'native-employment' ? null : (loadConvs(agent.id)[0]?.id ?? null)));
+    agent.agentType === 'native-employment' || agent.agentType === 'native-industry' ? null : (loadConvs(agent.id)[0]?.id ?? null)));
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [toolStatus, setToolStatus] = useState('');
@@ -110,7 +110,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         });
         setConvs(remote.slice(0, 30));
         // 就业助手：历史只进左栏列表，不自动打开（进入即欢迎词+意向卡，对齐原型）
-        if (remote.length && agent.agentType !== 'native-employment') setActiveId(remote[0].id);
+        if (remote.length && agent.agentType !== 'native-employment' && agent.agentType !== 'native-industry') setActiveId(remote[0].id);
         remoteReady.current = true;
       }).catch(() => { remoteReady.current = true; });
   }, [agent.id]);
@@ -188,6 +188,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
 
   const isRag = agent.agentType === 'native-rag';
   const isEmp = agent.agentType === 'native-employment';
+  const isIndustry = agent.agentType === 'native-industry';
   // 就业智能体：登录后取学生画像，展示个性化欢迎
   const [empProfile, setEmpProfile] = useState(null);
   const [empProfileLoaded, setEmpProfileLoaded] = useState(false);
@@ -211,13 +212,15 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
   }, [isEmp, user]);
 
   const welcome = () => ([
-    { id: 'w', sender: 'agent', guide: isEmp ? (empCities && empCities.length ? { ...EMP_GUIDE, cities: [...empCities, '不限'] } : EMP_GUIDE) : null, content: (gw || isRag || isEmp)
+    { id: 'w', sender: 'agent', guide: isEmp ? (empCities && empCities.length ? { ...EMP_GUIDE, cities: [...empCities, '不限'] } : EMP_GUIDE) : null, content: (gw || isRag || isEmp || isIndustry)
       ? (isEmp
         ? (empProfile
           ? `你好，我是**${agent.name}**～我已读取你的学籍与成绩信息（见上方档案卡），结合在库校招岗位为你匹配适合的工作。\n\n先告诉我你的**求职意向**，我来为你匹配在库校招岗位：`
           : (empProfileLoaded
             ? `你好，我是**${agent.name}**～**未查询到你的学籍档案**：就业岗位推荐面向**在校学生**，按学号关联学籍与成绩数据。\n\n如果你是在校学生，请使用学校统一身份认证的**学生账号**登录后再试；如学籍信息有误或需要开通，请联系信息化与数据服务中心（dcc@wxit.edu.cn）。`
             : `你好，我是**${agent.name}**～正在读取你的学籍信息…`))
+        : isIndustry
+        ? `你好，我是**${agent.name}**～我按学校专业集群聚合行业公开资讯（智能制造、物联网、集成电路、机器人等），登录后默认按你的学院对口行业推送。\n\n你可以直接问我：\n- “智能制造最近有什么动态”\n- “集成电路本周要闻”\n- “机器人行业最近的政策”`
         : isRag
         ? `你好，我是**${agent.name}**。${agent.description || ''}\n\n你可以直接和我聊天，也可以问我学校制度与办事流程问题——涉及制度的问题我会查询知识库并附原文出处。`
         : `你好，我是**${agent.name}**。${agent.description || ''}\n\n我接入了学院 MCP 数据查询服务，可直接查询学校数仓的实时数据（考勤、学籍、科研、消费等）。注意：考勤类数据约有 1–2 天同步延迟。`)
@@ -236,8 +239,8 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     const content = (text ?? input).trim();
     if (!content || loading) return;
     // 智慧就业助手依赖登录身份（登录账号=学号）读取学籍画像；游客直接引导登录，避免发出后落到 403
-    if (isEmp && !localStorage.getItem('user_token')) {
-      if (onNeedLogin) onNeedLogin('智慧就业助手需要登录后使用');
+    if ((isEmp || isIndustry) && !localStorage.getItem('user_token')) {
+      if (onNeedLogin) onNeedLogin(isIndustry ? '行业资讯助手需要登录后使用' : '智慧就业助手需要登录后使用');
       return;
     }
     // 发送前预检：本轮 + 历史 超出可用长度 → 拦下不发（内容留在输入框，可精简或新建对话）
@@ -257,13 +260,13 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     }
     const userMsg = { id: Date.now(), sender: 'user', content };
     mutate(convId, (c) => ({ ...c, title: c.title === '新对话' ? content.slice(0, 20) : c.title, messages: [...c.messages, userMsg] }));
-    if (isRag || isEmp) {
+    if (isRag || isEmp || isIndustry) {
       setLoading(true); setToolStatus('正在思考…');
       const genId = Date.now() + 1;
       mutate(convId, (c) => ({ ...c, messages: [...c.messages, { id: genId, sender: 'agent', content: '', streaming: true }] }));
       try {
         const _tk = localStorage.getItem('user_token');
-        const _url = isEmp ? `${API_BASE}/employment/chat` : `${API_BASE}/kb/${agent.id}/chat`;
+        const _url = isIndustry ? `${API_BASE}/industry/chat` : isEmp ? `${API_BASE}/employment/chat` : `${API_BASE}/kb/${agent.id}/chat`;
         const resp = await fetch(`${_url}?q=${encodeURIComponent(content)}`, {
           headers: _tk ? { Authorization: `Bearer ${_tk}` } : {},
         });
@@ -286,6 +289,10 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
             else if (evtName === 'jobs') {
               // 一到就上屏（后端会先发"规则排序"版再发"LLM 精排"版）→ 学生不用等正文流完才看到岗位卡
               try { jobsData = JSON.parse(data); mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, jobs: jobsData } : m)) })); } catch {}
+            }
+            else if (evtName === 'news') {
+              // 资讯卡片一到就上屏（正文综述随后流式输出）
+              try { const nd = JSON.parse(data); mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, news: nd } : m)) })); } catch {}
             }
             else if (evtName === 'text') {
               try { acc += JSON.parse(data).data ?? ''; } catch {}

@@ -12,6 +12,7 @@ import { SceneWorkbench } from './V2Scene.jsx';
 import V2Teacher from './V2Teacher.jsx';
 import V2Knowledge from './V2Knowledge.jsx';
 import { EmploymentWorkbench, EmploymentIntentCard, EmploymentJobCards, StudentProfileCard } from './V2Employment.jsx';
+import { IndustryNewsCards } from './V2Industry.jsx';
 import { DataWorkshop } from './V2Dataset.jsx';
 import { XixiLoading } from './ui.jsx';
 import { FEATURE_DEFAULTS, resolveFeatures, renderNavs, featureByKey, needOf } from './featureConfig.js';
@@ -556,6 +557,7 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
                 )}
                 {/* 岗位卡等"思考"结束（正文开始/回复完成）后再出现，避免与思考提示同时在场 */}
                 {m.sender === 'agent' && m.jobs && m.jobs.length > 0 && (m.content || !m.streaming) && <EmploymentJobCards jobs={m.jobs} onAsk={(q) => send(q)} />}
+                {m.sender === 'agent' && m.news && m.news.length > 0 && (m.content || !m.streaming) && <IndustryNewsCards news={m.news} />}
                 {m.sender === 'agent' && !m.streaming && m.note && <div className="v2-note-line">{m.note}</div>}
               </div>
             </div>
