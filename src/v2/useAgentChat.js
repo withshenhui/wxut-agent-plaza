@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { GATEWAY_BASE, COLLEGE_MODELS, SUGGEST_COLLEGE, SUGGEST_ALL, confirmDialog } from './ui.jsx';
 import { parseSseEvents } from './sse.js';
+import { getPublicConfig } from '../api/config';
+import {
+  CTX_DEFAULT_LIMIT, estimateMessages, ctxLevelOf, willOverflow,
+} from './ctxLimit.js';
 
 // 与桌面 ChatPage 完全一致的接口地址（request.js 同源相对路径策略）
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
@@ -61,6 +65,17 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
       .then((j) => setCurrentModel(j.data || '')).catch(() => {});
   }, []);
 
+  // 单次可处理长度（sys_config llm.ctx_limit，公开配置；读不到回退缺省 32768）
+  const [ctxLimit, setCtxLimit] = useState(CTX_DEFAULT_LIMIT);
+  useEffect(() => {
+    getPublicConfig('llm.ctx_limit').then((d) => {
+      const v = parseInt((d && d.configValue) || '', 10);
+      if (v > 0) setCtxLimit(v);
+    }).catch(() => {});
+  }, []);
+  // 发送前预检被拦下（内容留在输入框，不清空、不发出）
+  const [blocked, setBlocked] = useState(false);
+
   // 服务端对话历史：加载时拉API（跟登录人走），保存时双写API+localStorage
   const serverSessionIds = useRef({}); // convId -> server sessionId 映射
   const historyLoaded = useRef(false);
@@ -79,10 +94,14 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         const remote = sessions.map((s) => ({
           id: Number(String(s.id).replace(/-/g, '').slice(0, 13)) || Date.now(),
           title: s.title || '对话',
-          messages: (s.messages || []).map((m, i) => ({
-            id: i, sender: m.sender, content: m.content,
-            citations: null, guide: null, jobs: null, note: null,
-          })),
+          messages: (s.messages || []).map((m, i) => {
+            const cites = Array.isArray(m.citations) && m.citations.length ? m.citations : null;
+            return {
+              id: i, sender: m.sender, content: m.content,
+              citations: cites, guide: null, jobs: null,
+              note: cites ? '依据：' + cites.length + ' 条知识库出处' : null,
+            };
+          }),
           createdAt: s.createdAt || '',
         }));
         serverSessionIds.current = {};
@@ -115,7 +134,8 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
           title: title || '对话',
           messages: [
             { sender: 'user', content: lastUser.content },
-            { sender: 'agent', content: lastAgent.content },
+            { sender: 'agent', content: lastAgent.content,
+              citations: (lastAgent.citations && lastAgent.citations.length) ? lastAgent.citations : undefined },
           ],
         }),
       });
@@ -153,6 +173,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     setInput('');
     setLoading(false);
     setToolStatus('');
+    setBlocked(false);
   };
   const delConv = async (e, convId) => {
     e.stopPropagation();
@@ -195,7 +216,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         ? (empProfile
           ? `你好，我是**${agent.name}**～我已读取你的学籍与成绩信息（见上方档案卡），结合在库校招岗位为你匹配适合的工作。\n\n先告诉我你的**求职意向**，我来为你匹配在库校招岗位：`
           : (empProfileLoaded
-            ? `你好，我是**${agent.name}**～**未查询到你的学籍档案**：就业岗位推荐面向**在校学生**，按学号关联学籍与成绩数据。\n\n如果你是在校学生，请使用学校统一身份认证的**学生账号**登录后再试；如学籍信息有误或需要开通，请联系信息化与数据服务中心（dcc@wxut.edu.cn）。`
+            ? `你好，我是**${agent.name}**～**未查询到你的学籍档案**：就业岗位推荐面向**在校学生**，按学号关联学籍与成绩数据。\n\n如果你是在校学生，请使用学校统一身份认证的**学生账号**登录后再试；如学籍信息有误或需要开通，请联系信息化与数据服务中心（dcc@wxit.edu.cn）。`
             : `你好，我是**${agent.name}**～正在读取你的学籍信息…`))
         : isRag
         ? `你好，我是**${agent.name}**。${agent.description || ''}\n\n你可以直接和我聊天，也可以问我学校制度与办事流程问题——涉及制度的问题我会查询知识库并附原文出处。`
@@ -205,6 +226,12 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
 
   const msgs = active ? (active.messages.length ? active.messages : welcome()) : welcome();
 
+  // ---- 对话长度估算（一期：只提示 + 发送前预检，不做自动摘要）----
+  // 只统计真实会话内容（欢迎语只是页面展示，不算进模型输入）
+  const historyTokens = estimateMessages(active ? active.messages : []);
+  const ctx = ctxLevelOf(historyTokens, ctxLimit);
+  const ctxPct = Math.round(ctx.ratio * 100);
+
   const send = async (text) => {
     const content = (text ?? input).trim();
     if (!content || loading) return;
@@ -213,6 +240,12 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
       if (onNeedLogin) onNeedLogin('智慧就业助手需要登录后使用');
       return;
     }
+    // 发送前预检：本轮 + 历史 超出可用长度 → 拦下不发（内容留在输入框，可精简或新建对话）
+    if (willOverflow(historyTokens, content, ctxLimit)) {
+      setBlocked(true);
+      return;
+    }
+    setBlocked(false);
     setInput('');
     // 无活动会话时自动开一段（首条消息即建会话）
     let convId = activeId;
@@ -238,6 +271,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         const reader = resp.body.getReader();
         const decoder = new TextDecoder('utf-8');
         let buf = ''; let acc = ''; let cites = null; let guideData = null; let jobsData = null;
+        let ctxExceeded = false; // 服务端判定"本次内容过长"：气泡内渲染友好提示卡，不显示技术字眼
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -259,8 +293,19 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
               setToolStatus('');
               mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc } : m)) }));
             }
-            else if (evtName === 'error') { let m = '服务异常'; try { m = JSON.parse(data).message || m; } catch {} throw new Error(m); }
+            else if (evtName === 'error') {
+              let m = '服务异常'; let code = '';
+              try { const j = JSON.parse(data); m = j.message || m; code = j.code || ''; } catch {}
+              if (code === 'context_exceeded') { ctxExceeded = true; }
+              else throw new Error(m);
+            }
           }
+        }
+        if (ctxExceeded) {
+          // 兜底：仍被服务端判定超长 → 消息气泡内渲染友好提示卡（不写任何技术字眼）
+          mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, ctxError: true } : m)) }));
+          setLoading(false); setToolStatus('');
+          return;
         }
         mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc || '（未检索到相关内容）', streaming: false, citations: cites, guide: guideData, jobs: jobsData, note: cites && cites.length ? '依据：' + cites.length + ' 条知识库出处' : null } : m)) }));
         // 对话用量上报（真实统计，供洞察页近7天对话）
@@ -272,7 +317,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
       return;
     }
     if (!gw) {
-      mutate(convId, (c) => ({ ...c, messages: [...c.messages, { id: Date.now() + 1, sender: 'agent', content: '该智能体的对话引擎正在接入中。你可以在广场选择学院锡锡导员或全校数据查询进行实时数据问答。' }] }));
+      mutate(convId, (c) => ({ ...c, messages: [...c.messages, { id: Date.now() + 1, sender: 'agent', content: '该智能体的对话引擎正在接入中。你可以在广场选择 RAG 知识库智能体或全校数据查询进行实时数据问答。' }] }));
       return;
     }
     setLoading(true); setToolStatus('');
@@ -297,7 +342,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
       }
       const reader = resp.body.getReader();
       const decoder = new TextDecoder('utf-8');
-      let buf = ''; let acc = '';
+      let buf = ''; let acc = ''; let gwCtxExceeded = false;
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -310,12 +355,23 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
           if (payload === '[DONE]') continue;
           let evt; try { evt = JSON.parse(payload); } catch { continue; }
           if (evt.type === 'tool') setToolStatus(evt.data?.message || '正在查询数据库…');
+          else if (evt.type === 'error') {
+            // 网关侧结构化错误：内容过长 → 气泡内友好提示卡；其余按原逻辑兜底
+            if (evt.data?.code === 'context_exceeded') { gwCtxExceeded = true; break; }
+            throw new Error(evt.data?.message || '服务异常');
+          }
           else if (evt.type === 'text') {
             acc += evt.data ?? '';
             const content2 = acc;
             mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: content2 } : m)) }));
           }
         }
+        if (gwCtxExceeded) break;
+      }
+      if (gwCtxExceeded) {
+        mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, ctxError: true } : m)) }));
+        setLoading(false); setToolStatus('');
+        return;
       }
       mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, note: '数据来源：学校数据中台 · 实时查询' } : m)) }));
       // 对话用量上报（真实统计，供洞察页近7天对话）
@@ -326,14 +382,19 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     setLoading(false); setToolStatus('');
   };
 
+  // 用户一改输入就撤掉"发送前预检"提示卡（改短后可直接再发）
+  const updateInput = (v) => { setBlocked(false); setInput(v); };
+
   return {
     convs, activeId, setActiveId,
-    msgs, input, setInput,
+    msgs, input, setInput: updateInput,
     send, newChat, delConv,
     loading, toolStatus,
     suggestions, phPool, phIdx,
     isRag, isEmp, gw, empProfile, currentModel,
     bottomRef,
+    // 对话长度提示（一期）：三档级别 / 百分比 / 是否被发送前预检拦下
+    ctxLimit, ctxLevel: ctx.level, ctxPct, ctxBlocked: blocked,
   };
 }
 

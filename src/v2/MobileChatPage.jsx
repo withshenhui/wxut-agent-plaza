@@ -4,6 +4,7 @@ import { useTypewriter } from './useTypewriter.js';
 import { AgentAvatar, Icon } from './ui.jsx';
 import { renderMd, jumpToCite, escapeHtml2 } from './V2App.jsx';
 import { EmploymentIntentCard, EmploymentJobCards, StudentProfileCard } from './V2Employment.jsx';
+import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard } from './ctxLimitUi.jsx';
 
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
 
@@ -17,6 +18,7 @@ export default function MobileChatPage({ agent, user, onBack, onNeedLogin }) {
   const {
     convs, activeId, setActiveId, msgs, input, setInput, send, newChat, delConv,
     loading, toolStatus, suggestions, phPool, phIdx, isEmp, empProfile, bottomRef,
+    ctxLevel, ctxPct, ctxBlocked,
   } = useAgentChat(agent, { user, onNeedLogin });
   const bodyRef = useRef(null);
 
@@ -45,6 +47,9 @@ export default function MobileChatPage({ agent, user, onBack, onNeedLogin }) {
         <button style={S.hist} onClick={() => setShowHistory(true)}>历史</button>
       </header>
 
+      {/* 对话内容较多（≥70% 可用长度）：顶部浅色细条提示 */}
+      {ctxLevel === 'warn' && <CtxTopBar pct={ctxPct} />}
+
       {/* 消息区 */}
       <div style={S.body} ref={bodyRef}>
         {isEmp && empProfile && <StudentProfileCard profile={empProfile} />}
@@ -56,7 +61,7 @@ export default function MobileChatPage({ agent, user, onBack, onNeedLogin }) {
                   <div dangerouslySetInnerHTML={{ __html: escapeHtml2(m.content).replace(/\n/g, '<br>') }} />
                 </div>
               )
-              : <AiBubble m={m} send={send} toolStatus={toolStatus} />}
+              : <AiBubble m={m} send={send} toolStatus={toolStatus} onNewChat={newChat} />}
           </div>
         ))}
         <div ref={bottomRef} />
@@ -64,6 +69,8 @@ export default function MobileChatPage({ agent, user, onBack, onNeedLogin }) {
 
       {/* 输入栏吸底（env 安全区避软键盘） */}
       <div style={S.inputBar}>
+        {/* 快接近上限（≥85%）：输入区上方黄条 + 新建对话 */}
+        {ctxLevel === 'near' && <CtxNearBar onNewChat={newChat} />}
         {suggestions.length > 0 && (
           <div style={S.suggests}>
             {suggestions.map((q, i) => <span key={i} style={S.sug} onClick={() => send(q)}>{q}</span>)}
@@ -80,6 +87,8 @@ export default function MobileChatPage({ agent, user, onBack, onNeedLogin }) {
           />
           <button style={{ ...S.send, opacity: loading ? 0.6 : 1 }} onClick={() => send()} disabled={loading} title="发送"><Icon name="send" size={17} /></button>
         </div>
+        {/* 发送前预检被拦下：输入区下方提示卡（内容不丢） */}
+        {ctxBlocked && <CtxBlockCard onNewChat={newChat} />}
       </div>
 
       {/* 历史：该智能体的会话列表（服务端历史，同桌面数据源） */}
@@ -114,14 +123,16 @@ export default function MobileChatPage({ agent, user, onBack, onNeedLogin }) {
  * - 非流式（历史/已完成）：直接渲染 m.content，不做二次动画；
  * - 引用块/就业意向卡/画像卡/岗位卡/note 均沿用原条件（多为 !m.streaming 才显示）。
  */
-function AiBubble({ m, send, toolStatus }) {
+function AiBubble({ m, send, toolStatus, onNewChat }) {
   const shown = useTypewriter(m.content, m.streaming);
   const text = m.streaming ? shown : m.content;
   return (
     <div className="wx-bubble v2-md">
       {text
         ? <div dangerouslySetInnerHTML={{ __html: renderMd(text, m.citations) }} onClick={jumpToCite} />
-        : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>}
+        : (m.ctxError ? null : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>)}
+      {/* 兜底：服务端判定"本次内容过长"→ 气泡内友好提示卡（不显示任何技术字眼） */}
+      {m.ctxError && <CtxErrorCard onNewChat={onNewChat} />}
       {/* 引用卡置于气泡内：jumpToCite 依赖 closest('.v2-bubble, .wx-bubble') 内查找 .v2-cite（移动气泡用 .wx-bubble） */}
       {!m.streaming && m.citations && m.citations.length > 0 && (
         <div className="v2-cites">

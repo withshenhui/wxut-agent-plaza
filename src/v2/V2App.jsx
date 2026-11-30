@@ -19,6 +19,7 @@ import { isWecomEnv } from './wecomConfig.js';
 import MobilePlaza from './MobilePlaza.jsx';
 import MobileChatPage from './MobileChatPage.jsx';
 import { useAgentChat } from './useAgentChat.js';
+import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard } from './ctxLimitUi.jsx';
 import { marked } from 'marked';
 
 // marked：GFM 表格 + 换行分段；raw HTML 一律转义防注入（V1 CollegeQueryPage 同款）
@@ -476,6 +477,7 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
   const {
     convs, activeId, setActiveId, msgs, input, setInput, send, newChat, delConv,
     loading, toolStatus, suggestions, phPool, phIdx, isRag, isEmp, gw, empProfile, currentModel, bottomRef,
+    ctxLevel, ctxPct, ctxBlocked,
   } = useAgentChat(agent, { user, onNeedLogin });
 
   return (
@@ -510,6 +512,8 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
           <div style={{ flex: 1 }} />
           <span className="v2-model-chip">{isEmp ? '校园就业 · 智能匹配' : isRag ? '知识库 RAG 问答' : (gw ? `MCP：${gw}` : '平台默认模型')}</span>
         </div>
+        {/* 对话内容较多（≥70% 可用长度）：顶部浅色细条提示，可继续也可新建对话 */}
+        {ctxLevel === 'warn' && <CtxTopBar pct={ctxPct} />}
         <div className="v2-chat-scroll" ref={scrollRef}>
           {isEmp && empProfile && <StudentProfileCard profile={empProfile} />}
           {msgs.map((m) => (
@@ -522,7 +526,9 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
                   ? <div dangerouslySetInnerHTML={{ __html: escapeHtml2(m.content).replace(/\n/g, '<br>') }} />
                   : m.content
                     ? <div dangerouslySetInnerHTML={{ __html: renderMd(m.content, m.citations) }} onClick={jumpToCite} />
-                    : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>}
+                    : (m.ctxError ? null : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>)}
+                {/* 兜底：服务端判定"本次内容过长"→ 气泡内友好提示卡（不显示任何技术字眼） */}
+                {m.sender === 'agent' && m.ctxError && <CtxErrorCard onNewChat={newChat} />}
                 {m.sender === 'agent' && !m.streaming && m.citations && m.citations.length > 0 && (
                   <div className="v2-cites">
                     <div className="v2-cites-t">原文引用（{m.citations.length}）</div>
@@ -558,6 +564,8 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
           <div ref={bottomRef} />
         </div>
         <div className="v2-chat-inputbar">
+          {/* 快接近上限（≥85%）：输入区上方黄条 + 新建对话 */}
+          {ctxLevel === 'near' && <CtxNearBar onNewChat={newChat} />}
           <div className="v2-suggests">
             {suggestions.map((q, i) => <span key={i} className="v2-sug" onClick={() => send(q)}>{q}</span>)}
           </div>
@@ -571,6 +579,8 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
             />
             <button className="v2-send" onClick={() => send()} disabled={loading} title="发送"><Icon name="send" size={17} /></button>
           </div>
+          {/* 发送前预检被拦下：输入区下方提示卡（内容不丢） */}
+          {ctxBlocked && <CtxBlockCard onNewChat={newChat} />}
           <div className="v2-input-hint">Enter 发送 · Shift + Enter 换行 · 内容由 AI 生成，请注意核对</div>
         </div>
       </div>
@@ -894,8 +904,8 @@ function DevGuide({ onClose, toast }) {
     ]},
     { no: '04', t: '编排与配置', ic: 'code', body: [
       ['提示词（Prompt）', '在「编排」页编写系统提示词，定义智能体的角色、回答边界与语气。这是效果的根基，建议写清"你是谁/服务谁/怎么答/不答什么"。'],
-      ['接入模型', '平台默认模型为后台统一配置（当前 deepseek-v4-flash），无需自行申请密钥；高级场景可联系中心调整。'],
-      ['挂载知识库', '「上下文」→ 添加知识库：上传课件/制度文件等（支持 PDF、Word、TXT、Markdown），平台自动分段向量化，让智能体基于你的资料回答。'],
+      ['接入模型', '平台默认模型为后台统一配置（当前生效模型见「模型服务」），无需自行申请密钥；高级场景可联系中心调整。'],
+      ['挂载知识库', '「上下文」→ 添加知识库：上传课件/制度文件等（支持 Word/DOCX、TXT、Markdown；暂不支持 PDF），平台自动分段向量化，让智能体基于你的资料回答。'],
       ['添加工具', '如需查询学校数据，可联系中心接入 MCP 查询服务（如学院学生数据 query-xxx 系列）。'],
     ]},
     { no: '05', t: '调试与预览', ic: 'search', body: [
@@ -998,7 +1008,7 @@ function Dev({ toast, onGuide }) {
               <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--p-t4)', fontFamily: 'ui-monospace,Menlo,monospace' }}>aiagent.wxut.edu.cn/apps</span>
             </div>
             <div style={{ padding: '20px 22px 22px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              {[['⌨', '开始', '输入问题'], ['◈', '大模型', 'deepseek-v4-flash'], ['▤', '知识库', '课程资料 · 制度文件'], ['✓', '回答', '带原文出处']].map(([ic, t, d], i) => (
+              {[['⌨', '开始', '输入问题'], ['◈', '大模型', '后台当前模型'], ['▤', '知识库', '课程资料 · 制度文件'], ['✓', '回答', '带原文出处']].map(([ic, t, d], i) => (
                 <React.Fragment key={i}>
                   {i > 0 && <div style={{ color: '#B6C4DB', fontSize: 15, lineHeight: 1.5, margin: '2px 0' }}>↓</div>}
                   <div style={{
