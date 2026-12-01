@@ -1,6 +1,6 @@
 import React from 'react';
 
-const DOMAIN_NAMES = { zhizao: '智能制造', jiqiren: '机器人', wulian: '物联网', jicheng: '集成电路', qiche: '汽车', xinxi: '信息技术', caijing: '财经', wenlv: '文旅' };
+const DOMAIN_NAMES = { zhizao: '智能制造', jiqiren: '机器人', wulian: '物联网', jicheng: '集成电路', qiche: '汽车', xinxi: '信息技术', caijing: '财经', wenlv: '文旅', gaoxiao: '高等教育与产教融合' };
 
 /** 行业资讯卡片（对话气泡下方，仿就业岗位卡范式） */
 export function IndustryNewsCards({ news }) {
@@ -14,7 +14,7 @@ export function IndustryNewsCards({ news }) {
             <a className="ind-t" href={n.url} target="_blank" rel="noreferrer">{n.title}</a>
             {n.summary ? <div className="ind-s">{n.summary}</div> : null}
             <div className="ind-meta">
-              <span className="v2-tag blue">{DOMAIN_NAMES[n.domain] || n.domain}</span>
+              <span className="v2-tag blue">{n.domainName || DOMAIN_NAMES[n.domain] || n.domain}</span>
               <span className="ind-src">{n.sourceName || '公开行业渠道'}{n.publishDate ? ' · ' + n.publishDate : ''}</span>
               <a className="ind-link" href={n.url} target="_blank" rel="noreferrer">原文</a>
             </div>

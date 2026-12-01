@@ -189,6 +189,16 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
   const isRag = agent.agentType === 'native-rag';
   const isEmp = agent.agentType === 'native-employment';
   const isIndustry = agent.agentType === 'native-industry';
+  // P1 行业指令：开屏按专业/院系推送（零LLM，欢迎块本地渲染不落库）
+  const [indPush, setIndPush] = useState(null);
+  useEffect(() => {
+    if (!isIndustry) return;
+    const tk = localStorage.getItem('user_token');
+    if (!tk) return;
+    fetch(`${API_BASE}/industry/push`, { headers: { Authorization: `Bearer ${tk}` } })
+      .then((r) => r.json()).then((j) => { if (j && j.data && j.data.cards && j.data.cards.length) setIndPush(j.data); })
+      .catch(() => {});
+  }, [isIndustry, user]);
   // 就业智能体：登录后取学生画像，展示个性化欢迎
   const [empProfile, setEmpProfile] = useState(null);
   const [empProfileLoaded, setEmpProfileLoaded] = useState(false);
@@ -212,7 +222,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
   }, [isEmp, user]);
 
   const welcome = () => ([
-    { id: 'w', sender: 'agent', guide: isEmp ? (empCities && empCities.length ? { ...EMP_GUIDE, cities: [...empCities, '不限'] } : EMP_GUIDE) : null, content: (gw || isRag || isEmp || isIndustry)
+    { id: 'w', sender: 'agent', news: (isIndustry && indPush) ? indPush.cards : null, guide: isEmp ? (empCities && empCities.length ? { ...EMP_GUIDE, cities: [...empCities, '不限'] } : EMP_GUIDE) : null, content: (gw || isRag || isEmp || isIndustry)
       ? (isEmp
         ? (empProfile
           ? `你好，我是**${agent.name}**～我已读取你的学籍与成绩信息（见上方档案卡），结合在库校招岗位为你匹配适合的工作。\n\n先告诉我你的**求职意向**，我来为你匹配在库校招岗位：`
@@ -220,7 +230,9 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
             ? `你好，我是**${agent.name}**～**未查询到你的学籍档案**：就业岗位推荐面向**在校学生**，按学号关联学籍与成绩数据。\n\n如果你是在校学生，请使用学校统一身份认证的**学生账号**登录后再试；如学籍信息有误或需要开通，请联系信息化与数据服务中心（dcc@wxit.edu.cn）。`
             : `你好，我是**${agent.name}**～正在读取你的学籍信息…`))
         : isIndustry
-        ? `你好，我是**${agent.name}**～我按学校专业集群聚合行业公开资讯（智能制造、物联网、集成电路、机器人等），登录后默认按你的学院对口行业推送。\n\n你可以直接问我：\n- “智能制造最近有什么动态”\n- “集成电路本周要闻”\n- “机器人行业最近的政策”`
+        ? (indPush
+          ? `已按你的${indPush.basis && indPush.basis.major ? '专业与学院' : '学院'}为你精选 **${indPush.count} 条**近 ${indPush.days} 天行业动态，点击标题可看原文。也可以直接问我：\n- “智能制造最近有什么动态”\n- “集成电路本周要闻”`
+          : `你好，我是**${agent.name}**～我按学校专业集群聚合行业公开资讯（智能制造、物联网、集成电路、机器人等），登录后默认按你的学院对口行业推送。\n\n你可以直接问我：\n- “智能制造最近有什么动态”\n- “集成电路本周要闻”\n- “机器人行业最近的政策”`)
         : isRag
         ? `你好，我是**${agent.name}**。${agent.description || ''}\n\n你可以直接和我聊天，也可以问我学校制度与办事流程问题——涉及制度的问题我会查询知识库并附原文出处。`
         : `你好，我是**${agent.name}**。${agent.description || ''}\n\n我接入了学院 MCP 数据查询服务，可直接查询学校数仓的实时数据（考勤、学籍、科研、消费等）。注意：考勤类数据约有 1–2 天同步延迟。`)

@@ -481,6 +481,23 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
     ctxLevel, ctxPct, ctxBlocked,
   } = useAgentChat(agent, { user, onNeedLogin });
 
+  // P1 行业指令：#/chat/{id}?news={newsId} 进入即自动发问解读该条资讯（信息流点击跳转协议）
+  const location = useLocation();
+  const askedNewsRef = useRef(null);
+  useEffect(() => {
+    const nid = new URLSearchParams(location.search).get('news');
+    if (!nid || !agent || agent.agentType !== 'native-industry') return;
+    if (askedNewsRef.current === nid) return;
+    if (!localStorage.getItem('user_token')) return;
+    askedNewsRef.current = nid;
+    fetch(`${API_BASE}/industry/news/${nid}`)
+      .then((r) => r.json()).then((j) => {
+        const t = j && j.data && j.data.title;
+        if (t) send(`帮我解读这条资讯：${t}`);
+        navigate(`/chat/${agent.id}`, { replace: true });
+      }).catch(() => {});
+  }, [location.search, agent]);
+
   return (
     <div className="v2-chat-shell v2-chat-wide">
       {/* 左：返回广场（独立于历史栏）+ 历史会话 */}
