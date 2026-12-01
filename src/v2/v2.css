@@ -1336,7 +1336,10 @@ select.v2t-inp{cursor:pointer}
 /* P1 首页锡锡旁资讯卡（占用原气泡位，纯opacity淡入，禁毛玻璃） */
 .v2-hero-side .v2-hero-feed{cursor:pointer;max-width:232px}
 .v2-hero-side .v2-hero-feed .hf-k{font-size:10.5px;color:var(--p-t3);letter-spacing:.4px;margin-bottom:4px}
-.v2-hero-side .v2-hero-feed .hf-t{font-size:12.5px;font-weight:600;color:var(--p-t1);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v2-hero-side .v2-hero-feed .hf-t{font-size:12.5px;font-weight:600;color:var(--p-t1);line-height:1.45;overflow:hidden;white-space:nowrap}
+.v2-hero-side .v2-hero-feed .hf-t-in{display:inline-block;white-space:nowrap;will-change:transform}
+@keyframes hf-marquee{0%,16%{transform:translateX(0)}84%,100%{transform:translateX(var(--hf-shift))}}
+@media (prefers-reduced-motion:reduce){.v2-hero-side .v2-hero-feed .hf-t-in{animation:none!important}}
 .v2-hero-side .v2-hero-feed .hf-m{font-size:10.5px;color:var(--p-t4);margin-top:5px}
 .v2-hero-side .v2-hero-feed:hover .hf-t{color:#4A6CF7}
 .v2-hero-side .hf-dots{display:flex;gap:4px;margin-top:7px}

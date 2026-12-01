@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 
 // 与 V1 完全一致的后端接口地址（request.js 同源相对路径策略）
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
@@ -293,6 +293,30 @@ const heroBubbles = (collegeN) => [
   { b: '制度文件也可以问我', sub: '党建 / 教学 / 科研 / 人事 8 大类' },
 ];
 
+/* 首页信息流标题：单行横向慢速滚动（marquee）。仅当文字溢出容器才滚，放得下则静止；
+   标题变化时重新测量。来回交替（alternate）+ 两端停顿，慢速便于读全。 */
+function FeedTitle({ text }) {
+  const wrapRef = useRef(null);
+  const innerRef = useRef(null);
+  const [anim, setAnim] = useState(null);
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current, inner = innerRef.current;
+    if (!wrap || !inner) { setAnim(null); return; }
+    const overflow = inner.scrollWidth - wrap.clientWidth;
+    if (overflow > 2) {
+      const dur = Math.max(6, overflow / 18); // ≈18px/s 量级，慢一点
+      setAnim({ '--hf-shift': `-${overflow}px`, animation: `hf-marquee ${dur.toFixed(2)}s linear infinite alternate` });
+    } else {
+      setAnim(null);
+    }
+  }, [text]);
+  return (
+    <div className="hf-t" ref={wrapRef}>
+      <span className="hf-t-in" ref={innerRef} key={text} style={anim || undefined}>{text}</span>
+    </div>
+  );
+}
+
 function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
   // RBAC：全校锡锡(111)已被上层过滤时，按钮/吉祥物点击走提示而非对话
   const isXixi = agents.find((a) => Number(a.id) === 111);
@@ -372,7 +396,7 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
         </div>
         <div className="v2-hero-side">
           <div className="v2-mascot-ring" />
-          <div className="v2-mascot-bubble" style={{ right: 198, top: 'calc(46% - 4px)' }} key={bIdx}
+          <div className="v2-mascot-bubble" style={{ right: 198, top: 'calc(46% - 4px)' }}
             onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
             {cur.kind === 'bubble' ? (
               <React.Fragment>
@@ -384,7 +408,7 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
                 onClick={() => navigate(`/chat/${indAgent.id}?news=${cur.c.id}`)}
                 onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/chat/${indAgent.id}?news=${cur.c.id}`); }}>
                 <div className="hf-k">行业动态{cur.c.domainName ? ' · ' + cur.c.domainName : ''}</div>
-                <div className="hf-t">{cur.c.title}</div>
+                <FeedTitle text={cur.c.title} />
                 <div className="hf-m">{cur.c.sourceName || '公开行业渠道'}{cur.c.publishDate ? ' · ' + cur.c.publishDate : ''}</div>
               </div>
             )}
