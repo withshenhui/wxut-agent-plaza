@@ -240,7 +240,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     if (!content || loading) return;
     // 智慧就业助手依赖登录身份（登录账号=学号）读取学籍画像；游客直接引导登录，避免发出后落到 403
     if ((isEmp || isIndustry) && !localStorage.getItem('user_token')) {
-      if (onNeedLogin) onNeedLogin(isIndustry ? '行业资讯助手需要登录后使用' : '智慧就业助手需要登录后使用');
+      if (onNeedLogin) onNeedLogin(`${agent.name}需要登录后使用`);
       return;
     }
     // 发送前预检：本轮 + 历史 超出可用长度 → 拦下不发（内容留在输入框，可精简或新建对话）
