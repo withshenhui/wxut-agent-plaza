@@ -307,23 +307,37 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
   }, []);
   const kbLibs = ov && ov.kb && ov.kb.libs != null ? Number(ov.kb.libs) : null;
   const mcpTools = ov && ov.mcpTools != null ? Number(ov.mcpTools) : 84;
+  const navigate = useNavigate();
+  // P1 行业资讯：锡锡旁气泡位混合轮播（欢迎气泡1 + 个性化资讯卡3-4）；feed 失败/空/智能体停用回落固定气泡
+  const indAgent = agents.find((a) => a.agentType === 'native-industry');
+  const [feed, setFeed] = useState(null);
+  useEffect(() => {
+    const tk = localStorage.getItem('user_token') || localStorage.getItem('admin_token');
+    fetch(`${API_BASE}/industry/feed?limit=4`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
+      .then((r) => r.json()).then((j) => { if (j && j.data && j.data.cards && j.data.cards.length) setFeed(j.data); })
+      .catch(() => {});
+  }, []);
   const [bIdx, setBIdx] = useState(0);
   const [typed, setTyped] = useState('');
+  const [paused, setPaused] = useState(false);
   const collegeN = agents.filter((a) => a.categoryKey === 'college').length;
   const bubbles = heroBubbles(collegeN);
-  const cur = bubbles[bIdx];
+  const items = (feed && indAgent)
+    ? [{ kind: 'bubble', b: bubbles[0].b, sub: bubbles[0].sub }].concat(feed.cards.map((c) => ({ kind: 'news', c })))
+    : bubbles.map((b) => ({ kind: 'bubble', b: b.b, sub: b.sub }));
+  const cur = items[bIdx % items.length];
   useEffect(() => {
+    if (cur.kind !== 'bubble') { setTyped(''); return; }
     setTyped('');
     let i = 0;
-    const full = cur.b;
-    const t = setInterval(() => {
-      i += 1;
-      setTyped(full.slice(0, i));
-      if (i >= full.length) clearInterval(t);
-    }, 90);
-    const swap = setTimeout(() => setBIdx((n) => (n + 1) % bubbles.length), 4200);
-    return () => { clearInterval(t); clearTimeout(swap); };
-  }, [bIdx]);
+    const t = setInterval(() => { i += 1; setTyped(cur.b.slice(0, i)); if (i >= cur.b.length) clearInterval(t); }, 90);
+    return () => clearInterval(t);
+  }, [bIdx, feed]);
+  useEffect(() => {
+    if (paused) return;
+    const swap = setTimeout(() => setBIdx((n) => (n + 1) % items.length), 6000);
+    return () => clearTimeout(swap);
+  }, [bIdx, paused, feed]);
   return (
     <div className="v2-hero v2-hero-home">
       <div className="v2-hero-inner">
@@ -358,9 +372,27 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
         </div>
         <div className="v2-hero-side">
           <div className="v2-mascot-ring" />
-          <div className="v2-mascot-bubble" style={{ right: 198, top: 'calc(46% - 4px)' }} key={bIdx}>
-            <b>{typed}{typed.length < cur.b.length ? <span className="cursor" /> : ''}</b>
-            <div className="sub">{cur.sub}</div>
+          <div className="v2-mascot-bubble" style={{ right: 198, top: 'calc(46% - 4px)' }} key={bIdx}
+            onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+            {cur.kind === 'bubble' ? (
+              <React.Fragment>
+                <b>{typed}{typed.length < cur.b.length ? <span className="cursor" /> : ''}</b>
+                <div className="sub">{cur.sub}</div>
+              </React.Fragment>
+            ) : (
+              <div className="v2-hero-feed" role="button" tabIndex={0}
+                onClick={() => navigate(`/chat/${indAgent.id}?news=${cur.c.id}`)}
+                onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/chat/${indAgent.id}?news=${cur.c.id}`); }}>
+                <div className="hf-k">行业动态{cur.c.domainName ? ' · ' + cur.c.domainName : ''}</div>
+                <div className="hf-t">{cur.c.title}</div>
+                <div className="hf-m">{cur.c.sourceName || '公开行业渠道'}{cur.c.publishDate ? ' · ' + cur.c.publishDate : ''}</div>
+              </div>
+            )}
+            {items.length > 1 && (
+              <div className="hf-dots">{items.map((_, i) => (
+                <span key={i} className={i === bIdx % items.length ? 'on' : ''} onClick={() => setBIdx(i)} />
+              ))}</div>
+            )}
             <span className="tail" />
           </div>
           <div className="v2-hero-mascot">

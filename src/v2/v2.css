@@ -1332,3 +1332,13 @@ select.v2t-inp{cursor:pointer}
 .v2sim-toast .tx span{color:var(--p-t2)}
 .v2sim-toast-close{border:none;background:none;color:var(--p-t4);cursor:pointer;font-size:13px;padding:2px 4px}
 @media (max-width:900px){.v2sim-wrap{grid-template-columns:1fr}.v2sim-left{position:static}}
+
+/* P1 首页锡锡旁资讯卡（占用原气泡位，纯opacity淡入，禁毛玻璃） */
+.v2-hero-side .v2-hero-feed{cursor:pointer;max-width:232px}
+.v2-hero-side .v2-hero-feed .hf-k{font-size:10.5px;color:var(--p-t3);letter-spacing:.4px;margin-bottom:4px}
+.v2-hero-side .v2-hero-feed .hf-t{font-size:12.5px;font-weight:600;color:var(--p-t1);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v2-hero-side .v2-hero-feed .hf-m{font-size:10.5px;color:var(--p-t4);margin-top:5px}
+.v2-hero-side .v2-hero-feed:hover .hf-t{color:#4A6CF7}
+.v2-hero-side .hf-dots{display:flex;gap:4px;margin-top:7px}
+.v2-hero-side .hf-dots span{width:5px;height:5px;border-radius:50%;background:var(--p-bd,#d8dce6);cursor:pointer}
+.v2-hero-side .hf-dots span.on{background:#4A6CF7}
