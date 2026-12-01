@@ -28,6 +28,7 @@ const WB_CATS = [
   { key: 'office', label: '公文办公' },
   { key: 'research', label: '科研辅助' },
   { key: 'student', label: '学生工作' },
+  { key: 'industry', label: '行业动态' },
 ];
 const WB_CARDS = [
   { t: '智能填报', cat: 'form', avail: true, ic: 'doclog',
@@ -45,6 +46,61 @@ const WB_CARDS = [
   { t: '科研申报辅助', cat: 'research', ic: 'flask', d: '申报书/论文结构建议与文献综述提纲，附写作要点。' },
   { t: '评语批量生成', cat: 'student', ic: 'chat', d: '结合成绩、考勤与活动数据，为全班学生逐一生成学期评语初稿。' },
 ];
+
+/* ---------- P1 行业动态区块：本院系个性化信息流（/industry/feed 带token） ---------- */
+function IndustrySection({ user, requireLogin, onNav }) {
+  const [feed, setFeed] = useState(null);
+  const [indAgent, setIndAgent] = useState(null);
+  useEffect(() => {
+    const tk = localStorage.getItem('user_token');
+    fetch(`${apiBase}/industry/feed?limit=5`, { headers: tk ? { Authorization: `Bearer ${tk}` } : {} })
+      .then((r) => r.json()).then((j) => setFeed(j && j.data ? j.data : { cards: [] }))
+      .catch(() => setFeed({ cards: [] }));
+    fetch(`${apiBase}/agents?page=1&size=100`)
+      .then((r) => r.json()).then((j) => {
+        const recs = (j && j.data && (j.data.records || j.data.list)) || [];
+        setIndAgent(recs.find((a) => a.agentType === 'native-industry') || null);
+      }).catch(() => {});
+  }, [user]);
+  const name = (indAgent && indAgent.name) || '行业指令智能体';
+  const ask = (n) => {
+    if (!requireLogin(`${name}需要登录后使用`)) return;
+    if (!indAgent) return;
+    onNav(`/chat/${indAgent.id}?news=${n.id}`);
+  };
+  const cards = (feed && feed.cards) || [];
+  return (
+    <div>
+      <div className="v2t-sec-head">
+        <div className="v2t-sec-t">行业动态
+          <span className="v2t-cnt">{feed ? (feed.personalized ? '按你的学院个性化' : '全域热门') : '加载中…'}</span>
+        </div>
+      </div>
+      {!feed ? <XixiLoading text="AI加载数据中" /> : (
+        <div className="v2t-ind-layout">
+          <div className="v2t-ind-list">
+            {cards.length === 0 && <div className="v2t-ind-empty">近 14 天暂无相关资讯入库，采集器每 30 分钟更新一轮。</div>}
+            {cards.map((n) => (
+              <div className="v2t-ind-row" key={n.id} role="button" tabIndex={0} onClick={() => ask(n)}
+                onKeyDown={(e) => { if (e.key === 'Enter') ask(n); }}>
+                <span className="v2t-tag blue">{n.domainName || n.domain}</span>
+                <span className="t">{n.title}</span>
+                <span className="m">{n.sourceName || '公开行业渠道'}{n.publishDate ? ' · ' + n.publishDate : ''}</span>
+              </div>
+            ))}
+          </div>
+          <div className="v2t-wb-card v2t-ind-entry" role="button" tabIndex={0}
+            onClick={() => { if (!requireLogin(`${name}需要登录后使用`)) return; if (indAgent) onNav(`/chat/${indAgent.id}`); }}>
+            <div className="v2t-wb-ic"><Icon name="trending" size={21} /></div>
+            <div className="v2t-wb-t">问{name}</div>
+            <div className="v2t-wb-d">按你的学院对口行业聚合公开资讯，可查动态、政策与技术趋势，要点综述附原文链接。</div>
+            <span className="v2t-go">进入对话<Icon name="chevR" size={13} /></span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ---------- 频道首页 ---------- */
 export function TeacherHome({ user, requireLogin, toast, openWizard, onNav }) {
@@ -86,13 +142,14 @@ export function TeacherHome({ user, requireLogin, toast, openWizard, onNav }) {
               {WB_CATS.map((c) => (
                 <label key={c.key} className={`fopt${cat === c.key ? ' on' : ''}`} onClick={() => setCat(c.key)}>
                   <span className="lb">{c.label}</span>
-                  <em>{WB_CARDS.filter((x) => x.cat === c.key).length}</em>
+                  <em>{c.key === 'industry' ? '·' : WB_CARDS.filter((x) => x.cat === c.key).length}</em>
                 </label>
               ))}
             </div>
           </aside>
           <div>
             {WB_CATS.filter((c) => cat === 'all' || c.key === cat).map((c) => {
+              if (c.key === 'industry') return <IndustrySection key="industry" user={user} requireLogin={requireLogin} onNav={onNav} />;
               const items = WB_CARDS.filter((x) => x.cat === c.key);
               const avail = items.filter((x) => x.avail).length;
               return (

@@ -1342,3 +1342,15 @@ select.v2t-inp{cursor:pointer}
 .v2-hero-side .hf-dots{display:flex;gap:4px;margin-top:7px}
 .v2-hero-side .hf-dots span{width:5px;height:5px;border-radius:50%;background:var(--p-bd,#d8dce6);cursor:pointer}
 .v2-hero-side .hf-dots span.on{background:#4A6CF7}
+
+/* P1 教师工作台·行业动态区块 */
+.v2t-ind-layout{display:grid;grid-template-columns:1fr 280px;gap:14px;align-items:start}
+.v2t-ind-list{background:#fff;border:1px solid var(--p-bd,#e6e9f0);border-radius:14px;padding:6px 14px}
+.v2t-ind-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--p-bd,#eef1f6);cursor:pointer}
+.v2t-ind-row:last-child{border-bottom:none}
+.v2t-ind-row .t{flex:1;font-size:13px;color:var(--p-t1);line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.v2t-ind-row .m{font-size:11px;color:var(--p-t4);white-space:nowrap}
+.v2t-ind-row:hover .t{color:#4A6CF7}
+.v2t-ind-empty{padding:18px 0;font-size:12.5px;color:var(--p-t4)}
+.v2t-ind-entry{margin:0}
+@media (max-width:900px){.v2t-ind-layout{grid-template-columns:1fr}}
