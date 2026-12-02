@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 // 与 V1 完全一致的后端接口地址（request.js 同源相对路径策略）
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
@@ -293,30 +293,6 @@ const heroBubbles = (collegeN) => [
   { b: '制度文件也可以问我', sub: '党建 / 教学 / 科研 / 人事 8 大类' },
 ];
 
-/* 首页信息流标题：单行横向慢速滚动（marquee）。仅当文字溢出容器才滚，放得下则静止；
-   标题变化时重新测量。来回交替（alternate）+ 两端停顿，慢速便于读全。 */
-function FeedTitle({ text }) {
-  const wrapRef = useRef(null);
-  const innerRef = useRef(null);
-  const [anim, setAnim] = useState(null);
-  useLayoutEffect(() => {
-    const wrap = wrapRef.current, inner = innerRef.current;
-    if (!wrap || !inner) { setAnim(null); return; }
-    const overflow = inner.scrollWidth - wrap.clientWidth;
-    if (overflow > 2) {
-      const dur = Math.max(6, overflow / 18); // ≈18px/s 量级，慢一点
-      setAnim({ '--hf-shift': `-${overflow}px`, animation: `hf-marquee ${dur.toFixed(2)}s linear infinite alternate` });
-    } else {
-      setAnim(null);
-    }
-  }, [text]);
-  return (
-    <div className="hf-t" ref={wrapRef}>
-      <span className="hf-t-in" ref={innerRef} key={text} style={anim || undefined}>{text}</span>
-    </div>
-  );
-}
-
 function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
   // RBAC：全校锡锡(111)已被上层过滤时，按钮/吉祥物点击走提示而非对话
   const isXixi = agents.find((a) => Number(a.id) === 111);
@@ -332,36 +308,53 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
   const kbLibs = ov && ov.kb && ov.kb.libs != null ? Number(ov.kb.libs) : null;
   const mcpTools = ov && ov.mcpTools != null ? Number(ov.mcpTools) : 84;
   const navigate = useNavigate();
-  // P1 行业资讯：锡锡旁气泡位混合轮播（欢迎气泡1 + 个性化资讯卡3-4）；feed 失败/空/智能体停用回落固定气泡
+  // P1 行业资讯：锡锡旁信息流面板（同屏4条、每3s上滚1条）；feed 失败/空/智能体停用回落欢迎气泡轮播
   const indAgent = agents.find((a) => a.agentType === 'native-industry');
   const [feed, setFeed] = useState(null);
   useEffect(() => {
     const tk = localStorage.getItem('user_token') || localStorage.getItem('admin_token');
-    fetch(`${API_BASE}/industry/feed?limit=4`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
+    fetch(`${API_BASE}/industry/feed?limit=8`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
       .then((r) => r.json()).then((j) => { if (j && j.data && j.data.cards && j.data.cards.length) setFeed(j.data); })
       .catch(() => {});
   }, []);
-  const [bIdx, setBIdx] = useState(0);
-  const [typed, setTyped] = useState('');
+  const cards = (feed && indAgent && feed.cards) || [];
+  const N = cards.length;
+  const HFP_ROW = 46, HFP_WIN = 4;
+  const loop = N > HFP_WIN; // 条数不够一窗时静止全显，不硬轮播
+  const [wStart, setWStart] = useState(0);
+  const [snap, setSnap] = useState(false);
   const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!loop || paused) return;
+    const t = setTimeout(() => setWStart((s) => s + 1), 3000);
+    return () => clearTimeout(t);
+  }, [wStart, paused, loop]);
+  useEffect(() => {
+    // 双向滚完一轮（track 含三份卡片）后无动画归位，视觉无缝
+    if (loop && (wStart >= N || wStart <= -N)) {
+      const d = wStart >= N ? -N : N;
+      setSnap(true); setWStart((s) => s + d);
+      const r = requestAnimationFrame(() => requestAnimationFrame(() => setSnap(false)));
+      return () => cancelAnimationFrame(r);
+    }
+  }, [wStart, N, loop]);
+  const lead = N ? ((wStart % N) + N) % N : 0;
   const collegeN = agents.filter((a) => a.categoryKey === 'college').length;
   const bubbles = heroBubbles(collegeN);
-  const items = (feed && indAgent)
-    ? [{ kind: 'bubble', b: bubbles[0].b, sub: bubbles[0].sub }].concat(feed.cards.map((c) => ({ kind: 'news', c })))
-    : bubbles.map((b) => ({ kind: 'bubble', b: b.b, sub: b.sub }));
-  const cur = items[bIdx % items.length];
+  const [bIdx, setBIdx] = useState(0);
+  const [typed, setTyped] = useState('');
+  const curB = N ? bubbles[0] : bubbles[bIdx % bubbles.length];
   useEffect(() => {
-    if (cur.kind !== 'bubble') { setTyped(''); return; }
     setTyped('');
     let i = 0;
-    const t = setInterval(() => { i += 1; setTyped(cur.b.slice(0, i)); if (i >= cur.b.length) clearInterval(t); }, 90);
+    const t = setInterval(() => { i += 1; setTyped(curB.b.slice(0, i)); if (i >= curB.b.length) clearInterval(t); }, 90);
     return () => clearInterval(t);
-  }, [bIdx, feed]);
+  }, [curB.b]);
   useEffect(() => {
-    if (paused) return;
-    const swap = setTimeout(() => setBIdx((n) => (n + 1) % items.length), 6000);
-    return () => clearTimeout(swap);
-  }, [bIdx, paused, feed]);
+    if (N || paused) return;
+    const t = setTimeout(() => setBIdx((n) => (n + 1) % bubbles.length), 4500);
+    return () => clearTimeout(t);
+  }, [bIdx, paused, N]);
   return (
     <div className="v2-hero v2-hero-home">
       <div className="v2-hero-inner">
@@ -396,25 +389,48 @@ function Hero({ agents, onChat, onSearch, q, onXixiBlocked }) {
         </div>
         <div className="v2-hero-side">
           <div className="v2-mascot-ring" />
-          <div className="v2-mascot-bubble" style={{ right: 198, top: 'calc(46% - 4px)' }}
-            onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-            {cur.kind === 'bubble' ? (
-              <React.Fragment>
-                <b>{typed}{typed.length < cur.b.length ? <span className="cursor" /> : ''}</b>
-                <div className="sub">{cur.sub}</div>
-              </React.Fragment>
-            ) : (
-              <div className="v2-hero-feed" role="button" tabIndex={0}
-                onClick={() => navigate(`/chat/${indAgent.id}?news=${cur.c.id}`)}
-                onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/chat/${indAgent.id}?news=${cur.c.id}`); }}>
-                <div className="hf-k">行业动态{cur.c.domainName ? ' · ' + cur.c.domainName : ''}</div>
-                <FeedTitle text={cur.c.title} />
-                <div className="hf-m">{cur.c.sourceName || '公开行业渠道'}{cur.c.publishDate ? ' · ' + cur.c.publishDate : ''}</div>
+          {N > 0 && (
+            <div className="v2-hero-feedpanel"
+              onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+              <div className="hfp-head">
+                <span className="hfp-live" aria-hidden="true" />
+                <span className="hfp-t">行业动态</span>
+                <span className="hfp-sub">{feed.personalized ? '按你的学院' : '全域热门'}</span>
+                <span className="hfp-cnt">{loop ? `${lead + 1} / ${N}` : `${N} 条`}</span>
+                {loop && (
+                  <span className="hfp-nav">
+                    <button type="button" aria-label="上一页" title="上一页" onClick={() => setWStart((s) => s - 1)}>
+                      <Icon name="chevD" size={12} style={{ transform: 'rotate(180deg)' }} />
+                    </button>
+                    <button type="button" aria-label="下一页" title="下一页" onClick={() => setWStart((s) => s + 1)}>
+                      <Icon name="chevD" size={12} />
+                    </button>
+                  </span>
+                )}
               </div>
-            )}
-            {items.length > 1 && (
-              <div className="hf-dots">{items.map((_, i) => (
-                <span key={i} className={i === bIdx % items.length ? 'on' : ''} onClick={() => setBIdx(i)} />
+              <div className="hfp-win" style={loop ? undefined : { height: N * HFP_ROW }}>
+                <div className="hfp-track" style={{ transform: `translateY(-${loop ? (N + wStart) * HFP_ROW : 0}px)`, transition: snap ? 'none' : undefined }}>
+                  {(loop ? cards.concat(cards, cards) : cards).map((c, i) => (
+                    <a className="hfp-row" key={i} title={c.title}
+                      href={c.url} target="_blank" rel="noreferrer">
+                      <div className="hfp-l1">
+                        <span className="hfp-tag">{c.domainName || c.domain}</span>
+                        <span className="hfp-title">{c.title}</span>
+                      </div>
+                      <div className="hfp-m">{c.sourceName || '公开行业渠道'}{c.publishDate ? ' · ' + c.publishDate : ''}</div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="v2-mascot-bubble above" style={{ right: 0, top: 6 }}
+            onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+            <b>{typed}{typed.length < curB.b.length ? <span className="cursor" /> : ''}</b>
+            <div className="sub">{curB.sub}</div>
+            {!N && bubbles.length > 1 && (
+              <div className="hf-dots">{bubbles.map((_, i) => (
+                <span key={i} className={i === bIdx % bubbles.length ? 'on' : ''} onClick={() => setBIdx(i)} />
               ))}</div>
             )}
             <span className="tail" />

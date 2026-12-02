@@ -179,11 +179,22 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     e.stopPropagation();
     const conv = convs.find((c) => c.id === convId);
     if (conv && conv.messages.length > 0 && !(await confirmDialog({ title: '删除对话', text: '确定删除这段对话历史吗？删除后不可恢复。', okText: '删除', danger: true }))) return;
-    setConvs((prev) => {
-      const next = prev.filter((c) => c.id !== convId);
-      if (activeId === convId) setActiveId(next[0]?.id ?? null);
-      return next;
-    });
+    // 服务端历史是权威源：只删本地会在下次进入/刷新时被 GET /chat/history 复活，必须同步删服务端
+    const sessionId = serverSessionIds.current[convId];
+    if (sessionId) {
+      const tk = localStorage.getItem('user_token');
+      try {
+        await fetch(`${API_BASE}/chat/history/${sessionId}`, {
+          method: 'DELETE',
+          headers: tk ? { Authorization: `Bearer ${tk}` } : {},
+        });
+      } catch {}
+      delete serverSessionIds.current[convId];
+      delete savedSig.current[convId];
+    }
+    const next = convs.filter((c) => c.id !== convId);
+    setConvs(next);
+    if (activeId === convId) setActiveId(next[0]?.id ?? null);
   };
 
   const isRag = agent.agentType === 'native-rag';
