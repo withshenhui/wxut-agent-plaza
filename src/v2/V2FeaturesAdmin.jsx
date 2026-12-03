@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Switch, useToast, confirmDialog, Icon } from './ui.jsx';
+import { Modal, Switch, Select, useToast, confirmDialog, Icon } from './ui.jsx';
 import { FEATURE_DEFAULTS } from './featureConfig.js';
 import * as configApi from '../api/config';
 
@@ -19,6 +19,12 @@ const SCOPE_OPTS = [['none', '无'], ['college', '本院'], ['all', '全校']];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const navIndexOf = (nav, key) => (nav || []).findIndex((n) => n.key === key);
+/* 子 tab ↔ 地址栏：#/admin/features（功能与门槛）/ features/role / features/scope */
+const FEAT_TABS = ['feat', 'role', 'scope'];
+const featTabFromHash = () => {
+  const rest = (window.location.hash.split('#/admin/features')[1] || '').split('?')[0].split('/').filter(Boolean)[0];
+  return FEAT_TABS.includes(rest) ? rest : 'feat';
+};
 
 function FeaturesSkeleton() {
   return (
@@ -48,7 +54,7 @@ export default function FeaturesAdmin({ toast: toastProp }) {
   const toast = toastProp || ctxToast;
   const [cfg, setCfg] = useState(null);
   const [scopeCfg, setScopeCfg] = useState(null);
-  const [tab, setTab] = useState('feat');
+  const [tab, setTab] = useState(featTabFromHash);
   const [saving, setSaving] = useState(false);
   const [linkEdit, setLinkEdit] = useState(null); // 自定义外链新增/编辑弹窗
 
@@ -70,6 +76,17 @@ export default function FeaturesAdmin({ toast: toastProp }) {
       .catch(() => setScopeCfg({ ...SCOPE_DEFAULTS }));
   };
   useEffect(() => { load(); }, []);
+  /* 地址栏 → tab（浏览器前进/后退/手输），以及切换 tab 时把地址栏同步过去 */
+  useEffect(() => {
+    const onHash = () => { if ((window.location.hash || '').includes('#/admin/features')) setTab(featTabFromHash()); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const goTab = (t) => {
+    setTab(t);
+    const h = '#/admin/features' + (t === 'feat' ? '' : '/' + t);
+    if (window.location.hash !== h) window.location.hash = h;
+  };
 
   if (!cfg || !scopeCfg) return <FeaturesSkeleton />;
 
@@ -134,9 +151,9 @@ export default function FeaturesAdmin({ toast: toastProp }) {
         </div>
       </div>
       <div className="v2-tabs" style={{ marginBottom: 16 }}>
-        <div className={'v2-tab' + (tab === 'feat' ? ' on' : '')} onClick={() => setTab('feat')}>功能与门槛</div>
-        <div className={'v2-tab' + (tab === 'role' ? ' on' : '')} onClick={() => setTab('role')}>角色默认</div>
-        <div className={'v2-tab' + (tab === 'scope' ? ' on' : '')} onClick={() => setTab('scope')}>数据权限</div>
+        <div className={'v2-tab' + (tab === 'feat' ? ' on' : '')} onClick={() => goTab('feat')}>功能与门槛</div>
+        <div className={'v2-tab' + (tab === 'role' ? ' on' : '')} onClick={() => goTab('role')}>角色默认</div>
+        <div className={'v2-tab' + (tab === 'scope' ? ' on' : '')} onClick={() => goTab('scope')}>数据权限</div>
       </div>
 
       {tab === 'feat'
@@ -145,10 +162,11 @@ export default function FeaturesAdmin({ toast: toastProp }) {
           ? <RoleMatrix cfg={cfg} setCfg={setCfg} toast={toast} />
           : <ScopeTab scopeCfg={scopeCfg} setScopeCfg={setScopeCfg} />}
 
-      <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="feat-savebar">
         <button className="v2-btn" disabled={saving} onClick={save}>{saving ? '保存中…' : '保存配置'}</button>
         <button className="v2-btn ghost" onClick={reset}>恢复默认</button>
         <button className="v2-btn ghost" onClick={addCustomLink}>＋ 添加自定义外链</button>
+        <span className="fs-hint">改动需点「保存配置」后才写入平台</span>
       </div>
 
       {linkEdit && <CustomLinkModal link={linkEdit} onClose={() => setLinkEdit(null)} onSave={saveCustomLink} />}
@@ -163,22 +181,17 @@ function FeatTable({ cfg, patchFeat, patchNav, setCfg, toast, onEditLink }) {
   const inNav = (key) => navIndexOf(nav, key) >= 0;
   const featByKey = {};
   cfg.features.forEach((f) => { featByKey[f.key] = f; });
-  const visibleNav = nav.filter((n) => !n.hidden);
+  const visibleNav = nav.filter((n) => !n.hidden && !n.footOnly);
   const customLinks = nav.filter((n) => !featByKey[n.key]);
 
-  /* 概览统计（含子功能）：功能总数 / 已启用 / 已停用 / 申请开通制（perm 门且各角色默认全关） */
+  /* 概览统计：仅统计「前台功能」——纯权限项（管理后台 / 全校锡锡等）在「角色默认」里按角色配置，不占本页 */
+  const shownFeats = cfg.features.filter((f) => f.kind !== 'perm');
   const allFeats = [];
-  cfg.features.forEach((f) => { allFeats.push(f); (f.children || []).forEach((ch) => allFeats.push(ch)); });
+  shownFeats.forEach((f) => { allFeats.push(f); (f.children || []).forEach((ch) => allFeats.push(ch)); });
   const statTotal = allFeats.length;
   const statEnabled = allFeats.filter((f) => f.enabled !== false).length;
   const statDisabled = allFeats.filter((f) => f.enabled === false).length;
   const statApply = allFeats.filter((f) => f.gate === 'perm' && f.defaults && Object.values(f.defaults).every((v) => v === false)).length;
-  const stats = [
-    { lb: '功能总数', vl: statTotal, cmp: '含子功能', bar: 'var(--el-primary)' },
-    { lb: '已启用', vl: statEnabled, cmp: '当前生效', bar: 'var(--p-success)' },
-    { lb: '已停用', vl: statDisabled, cmp: '前台隐藏', bar: 'var(--p-danger)' },
-    { lb: '申请开通制', vl: statApply, cmp: '需逐人授权', bar: 'var(--p-warning)' },
-  ];
 
   /* 名称编辑：feature.label + （存在顶栏项时）nav.label 同步，保证前台顶栏即时反映 */
   const setLabel = (f, val) => {
@@ -225,161 +238,140 @@ function FeatTable({ cfg, patchFeat, patchNav, setCfg, toast, onEditLink }) {
     toast('已删除，保存配置后生效');
   };
 
-  const th = { fontSize: 11.5, color: 'var(--p-t3)', fontWeight: 600, textAlign: 'left', padding: '7px 10px', borderBottom: '1.5px solid var(--p-line)' };
-  const tdx = { padding: '7px 10px', borderBottom: '1px solid var(--p-line2)', verticalAlign: 'middle' };
-  const groupRow = { padding: '9px 10px 5px', fontSize: 12, fontWeight: 700, color: 'var(--p-t2)', background: '#F8FAFD' };
-
   const routeText = (f) => f.route || f.href || (f.kind === 'perm' ? '（仅权限项）' : '—');
+
+  /* 名称输入框按内容自适应宽度（不再固定过宽） */
+  const nameWidth = (s) => {
+    let w = 0;
+    for (const ch of (s || '')) w += /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/.test(ch) ? 15.5 : 9.5;
+    return Math.min(360, Math.max(120, Math.round(w) + 40));
+  };
+  /* 权限点输入同样按内容自适应：短的不留白、长的不裁 */
+  const permWidth = (s) => Math.min(260, Math.max(124, (s || '').length * 8 + 34));
+
+  /* 单个功能行（紧凑表格）：功能(类型+名称+键) | 路由 | 门槛 | 权限点 | 启用 | 顶栏 | NEW | 排序；频道展开子功能 */
+  const renderFeatRow = (f) => {
+    const isChannel = f.kind === 'channel' && (f.children || []).length > 0;
+    const idx = navIndexOf(nav, f.key);
+    const onNav = idx >= 0;
+    const open = !!expanded[f.key];
+    const isPerm = f.kind === 'perm';
+    const gateIsPerm = (f.gate || 'guest') === 'perm';
+    const kindCls = f.kind === 'perm' ? 'grey' : f.kind === 'external' ? 'green' : 'blue';
+    const nameVal = ((onNav ? (nav[idx].label || f.label) : f.label) || '');
+    return (
+      <React.Fragment key={f.key}>
+        <tr>
+          <td>
+            <div className="feat-cell">
+              {isChannel ? (
+                <button className="feat-chev" type="button" title={open ? '收起子功能' : '展开子功能'} onClick={() => setExpanded((p) => ({ ...p, [f.key]: !p[f.key] }))}>
+                  <Icon name="chevR" size={12} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
+                </button>
+              ) : <span className="feat-chev-sp" />}
+              <span className={`v2-tag ${kindCls}`}>{KIND_LABELS[f.kind] || '功能'}</span>
+              <input className="v2-fm-i feat-name" style={{ width: nameWidth(nameVal) }} value={nameVal} title={onNav ? '对应前台顶栏显示的名称' : '功能名称（未列入前台顶栏）'} onChange={(e) => setLabel(f, e.target.value)} />
+              <span className="feat-key">{f.key}</span>
+            </div>
+          </td>
+          <td><span className="feat-route" title={routeText(f)}>{routeText(f)}</span></td>
+          <td>{isPerm ? <span className="feat-na">—</span> : <Select value={f.gate || 'guest'} onChange={(v) => patchFeat(f.key, { gate: v })} options={GATES.map(([k, lb]) => ({ value: k, label: lb }))} />}</td>
+          <td>{isPerm ? <span className="feat-na">—</span> : <input className="v2-fm-i feat-perm" style={{ width: permWidth(f.permKey) }} value={f.permKey || ''} disabled={!gateIsPerm} placeholder={gateIsPerm ? '如 insight.funding' : '门槛非「需权限」'} onChange={(e) => patchFeat(f.key, { permKey: e.target.value || null })} />}</td>
+          <td className="feat-c"><Switch on={f.enabled !== false} onChange={(v) => setEnabled(f.key, null, v, f.label, f.kind)} title="启用 / 停用" /></td>
+          <td className="feat-c">{isPerm ? <span className="feat-na">—</span> : onNav ? <Switch on={!f.navHidden} onChange={(v) => setNavShown(f, v)} title="是否在顶栏显示" /> : <span className="feat-na" title="该功能未列入前台顶栏">—</span>}</td>
+          <td className="feat-c"><Switch on={onNav ? !!nav[idx].isNew : !!f.isNew} onChange={(v) => setNew(f, v)} title="NEW 角标" /></td>
+          <td className="feat-c" style={{ whiteSpace: 'nowrap' }}>{onNav ? (<><button className="v2-mini-btn" type="button" disabled={idx === 0} title="上移" onClick={() => moveNav(f.key, -1)}>↑</button><button className="v2-mini-btn" type="button" disabled={idx === nav.length - 1} title="下移" style={{ marginLeft: 4 }} onClick={() => moveNav(f.key, 1)}>↓</button></>) : <span className="feat-na">—</span>}</td>
+        </tr>
+        {isChannel && open && f.children.map((ch) => (
+          <tr key={f.key + '.' + ch.key} className="feat-child-tr">
+            <td>
+              <div className="feat-cell" style={{ paddingLeft: 26 }}>
+                <span className="feat-branch">└</span>
+                <input className="v2-fm-i feat-name" style={{ width: nameWidth(ch.label) }} value={ch.label || ''} onChange={(e) => patchFeat(f.key, { label: e.target.value }, ch.key)} />
+                <span className="feat-key">{ch.key}</span>
+              </div>
+            </td>
+            <td><span className="feat-na">子功能</span></td>
+            <td><Select value={ch.gate || 'guest'} onChange={(v) => patchFeat(f.key, { gate: v }, ch.key)} options={GATES.map(([k, lb]) => ({ value: k, label: lb }))} /></td>
+            <td><input className="v2-fm-i feat-perm" style={{ width: permWidth(ch.permKey) }} value={ch.permKey || ''} disabled={(ch.gate || 'guest') !== 'perm'} placeholder="权限点" onChange={(e) => patchFeat(f.key, { permKey: e.target.value || null }, ch.key)} /></td>
+            <td className="feat-c"><Switch on={ch.enabled !== false} onChange={(v) => setEnabled(f.key, ch.key, v, ch.label, 'child')} title="启用 / 停用" /></td>
+            <td className="feat-c"><span className="feat-na">随频道</span></td>
+            <td className="feat-c">
+              <Select style={{ minWidth: 84 }} value={ch.status === 'planning' ? 'planning' : 'ready'} onChange={(v) => patchFeat(f.key, { status: v }, ch.key)} options={[{ value: 'ready', label: '已上线' }, { value: 'planning', label: '规划中' }]} />
+            </td>
+            <td />
+          </tr>
+        ))}
+      </React.Fragment>
+    );
+  };
+
+  const cols = ['功能', '路由', '门槛', '权限点', '启用', '顶栏', 'NEW', '排序'];
+  const COLW = [null, 190, 96, 156, 60, 60, 56, 70]; // 功能列吃剩余宽度（整宽但不拉空控制列）
 
   return (
     <>
-      <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', maxWidth: 1040 }}>
-        {stats.map((k) => (
-          <div key={k.lb} className="v2-kpi">
-            <span className="bar" style={{ background: k.bar }} />
-            <div className="lb">{k.lb}</div>
-            <div className="vl">{k.vl}</div>
-            <div className="cmp">{k.cmp}</div>
-          </div>
-        ))}
+      {/* 概览（一行） */}
+      <div className="feat-bar">
+        <span><b>{statTotal}</b> 项功能</span>
+        <span className="feat-sep" />
+        <span className="feat-ok">已启用 {statEnabled}</span>
+        <span className="feat-sep" />
+        <span className="feat-off">已停用 {statDisabled}</span>
+        <span className="feat-sep" />
+        <span className="feat-apply">申请开通制 {statApply}</span>
+        <span className="feat-navpreview" title={visibleNav.map((n) => n.label).join(' · ')}>顶栏：{visibleNav.length ? visibleNav.map((n) => n.label).join(' · ') : '（无）'}</span>
       </div>
-      <div className="v2-card" style={{ maxWidth: 1040 }}>
-        <div style={{ marginBottom: 12, fontSize: 12.5, color: 'var(--p-t3)' }}>
-          顶栏预览：<span style={{ color: 'var(--p-t2)' }}>{visibleNav.length ? visibleNav.map((n) => n.label).join('　·　') : '（当前没有可见的顶栏项）'}</span>
-        </div>
-      <div style={{ overflow: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+
+      <div className="v2-tbl-wrap" style={{ marginTop: 10 }}>
+        <table className="v2-table feat-tbl">
           <thead>
-            <tr>
-              <th style={{ ...th, width: 58 }}>排序</th>
-              <th style={{ ...th }}>名称</th>
-              <th style={{ ...th, width: 200 }}>路由 / 类型</th>
-              <th style={{ ...th, width: 110 }}>门槛</th>
-              <th style={{ ...th, width: 170 }}>权限点</th>
-              <th style={{ ...th, width: 92 }}>状态</th>
-              <th style={{ ...th, width: 58 }}>启用</th>
-              <th style={{ ...th, width: 74 }}>顶栏显示</th>
-              <th style={{ ...th, width: 58 }}>NEW</th>
-            </tr>
+            <tr>{cols.map((c, i) => <th key={c} className={i >= 4 ? 'feat-c' : ''} style={COLW[i] ? { width: COLW[i] } : undefined}>{c}</th>)}</tr>
           </thead>
           <tbody>
-            {GROUPS.map((g) => {
+            {GROUPS.filter((g) => g !== '权限项').map((g) => {
               const rows = cfg.features.filter((f) => f.group === g);
               if (!rows.length) return null;
+              const on = rows.filter((f) => f.enabled !== false).length;
               return (
                 <React.Fragment key={g}>
-                  <tr><td colSpan={9} style={groupRow}>{g}</td></tr>
-                  {rows.map((f) => {
-                    const isChannel = f.kind === 'channel' && (f.children || []).length > 0;
-                    const idx = navIndexOf(nav, f.key);
-                    const onNav = idx >= 0;
-                    const open = !!expanded[f.key];
-                    return (
-                      <React.Fragment key={f.key}>
-                        <tr>
-                          <td style={tdx}>
-                            <button className="v2-mini-btn" disabled={!onNav || idx === 0} title={onNav ? '上移' : '该功能不在顶栏'} onClick={() => moveNav(f.key, -1)}>↑</button>
-                            <button className="v2-mini-btn" disabled={!onNav || idx === nav.length - 1} title={onNav ? '下移' : '该功能不在顶栏'} style={{ marginLeft: 4 }} onClick={() => moveNav(f.key, 1)}>↓</button>
-                          </td>
-                          <td style={tdx}>
-                            {isChannel && (
-                              <button className="v2-mini-btn" style={{ marginRight: 6 }} title={open ? '收起子功能' : '展开子功能'} onClick={() => setExpanded((p) => ({ ...p, [f.key]: !p[f.key] }))}>
-                                <Icon name="chevR" size={12} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
-                              </button>
-                            )}
-                            <input className="v2-fm-i" value={((onNav ? (nav[idx].label || f.label) : f.label) || '')} style={{ width: 168 }} title={onNav ? '对应前台顶栏显示的名称' : '功能名称（未列入前台顶栏）'} onChange={(e) => setLabel(f, e.target.value)} />
-                            <span style={{ marginLeft: 8, fontSize: 10.5, color: 'var(--p-t4)' }}>{f.key}</span>
-                          </td>
-                          <td style={{ ...tdx, fontSize: 12, color: 'var(--p-t3)' }}>
-                            <span className="v2-tag blue" style={{ marginRight: 6 }}>{KIND_LABELS[f.kind] || f.kind || '功能'}</span>
-                            <span style={{ fontFamily: 'ui-monospace,Menlo,monospace' }}>{routeText(f)}</span>
-                          </td>
-                          <td style={tdx}>
-                            {f.kind === 'perm'
-                              ? <span style={{ fontSize: 11.5, color: 'var(--p-t4)' }} title="纯权限项，无进入门槛">—</span>
-                              : <select className="v2-select" style={{ height: 30, fontSize: 12.5 }} value={f.gate || 'guest'} onChange={(e) => patchFeat(f.key, { gate: e.target.value })}>
-                                  {GATES.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}
-                                </select>}
-                          </td>
-                          <td style={tdx}>
-                            <input className="v2-fm-i" style={{ width: 150, fontSize: 12 }} value={f.permKey || ''} disabled={(f.gate || 'guest') !== 'perm'}
-                              title={f.permKey || '无权限点'}
-                              placeholder={(f.gate || 'guest') === 'perm' ? '如 insight.funding' : '门槛非「需权限」'}
-                              onChange={(e) => patchFeat(f.key, { permKey: e.target.value || null })} />
-                          </td>
-                          <td style={tdx}><span style={{ fontSize: 11.5, color: 'var(--p-t4)' }} title="工作台状态在子功能行设置">—</span></td>
-                          <td style={tdx}><Switch on={f.enabled !== false} onChange={(v) => setEnabled(f.key, null, v, f.label, f.kind)} title="启用 / 停用" /></td>
-                          <td style={tdx}>{f.kind === 'perm'
-                            ? <span style={{ fontSize: 11.5, color: 'var(--p-t4)' }} title="纯权限项，不涉及顶栏">—</span>
-                            : onNav
-                              ? <Switch on={!f.navHidden} onChange={(v) => setNavShown(f, v)} title="是否在顶栏显示" />
-                              : <span style={{ fontSize: 11.5, color: 'var(--p-t4)' }} title="该功能未列入前台顶栏">—</span>}</td>
-                          <td style={tdx}><Switch on={onNav ? !!nav[idx].isNew : !!f.isNew} onChange={(v) => setNew(f, v)} title="NEW 角标" /></td>
-                        </tr>
-                        {isChannel && open && f.children.map((ch) => (
-                          <tr key={f.key + '.' + ch.key} style={{ background: '#FCFDFF' }}>
-                            <td style={tdx} />
-                            <td style={{ ...tdx, paddingLeft: 34 }}>
-                              <span style={{ color: 'var(--p-t4)', marginRight: 6 }}>└</span>
-                              <input className="v2-fm-i" value={ch.label || ''} style={{ width: 150 }} onChange={(e) => patchFeat(f.key, { label: e.target.value }, ch.key)} />
-                              <span style={{ marginLeft: 8, fontSize: 10.5, color: 'var(--p-t4)' }}>{ch.key}</span>
-                            </td>
-                            <td style={{ ...tdx, fontSize: 11.5, color: 'var(--p-t4)' }}>子功能</td>
-                            <td style={tdx}>
-                              <select className="v2-select" style={{ height: 30, fontSize: 12.5 }} value={ch.gate || 'guest'} onChange={(e) => patchFeat(f.key, { gate: e.target.value }, ch.key)}>
-                                {GATES.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}
-                              </select>
-                            </td>
-                            <td style={tdx}>
-                              <input className="v2-fm-i" style={{ width: 150, fontSize: 12 }} value={ch.permKey || ''} disabled={(ch.gate || 'guest') !== 'perm'}
-                                title={ch.permKey || '无权限点'}
-                                placeholder={(ch.gate || 'guest') === 'perm' ? '如 insight.funding' : '门槛非「需权限」'}
-                                onChange={(e) => patchFeat(f.key, { permKey: e.target.value || null }, ch.key)} />
-                            </td>
-                            <td style={tdx}>
-                              <select className="v2-select" style={{ height: 30, fontSize: 12.5 }} value={ch.status === 'planning' ? 'planning' : 'ready'} title="前台工作台卡片状态（已上线 / 规划中）" onChange={(e) => patchFeat(f.key, { status: e.target.value }, ch.key)}>
-                                <option value="ready">已上线</option>
-                                <option value="planning">规划中</option>
-                              </select>
-                            </td>
-                            <td style={tdx}><Switch on={ch.enabled !== false} onChange={(v) => setEnabled(f.key, ch.key, v, ch.label, 'child')} title="启用 / 停用" /></td>
-                            <td style={tdx}><span style={{ fontSize: 11, color: 'var(--p-t4)' }}>随频道</span></td>
-                            <td style={tdx} />
-                          </tr>
-                        ))}
-                      </React.Fragment>
-                    );
-                  })}
+                  <tr className="feat-grp-tr"><td colSpan={8}><span className="feat-grp-name">{g}</span><span className="feat-grp-cnt">{on}/{rows.length} 启用</span></td></tr>
+                  {rows.map(renderFeatRow)}
                 </React.Fragment>
               );
             })}
+            <tr className="feat-grp-tr"><td colSpan={8}><span className="feat-grp-name">自定义外链</span><span className="feat-grp-cnt">顶栏直接跳转的外部 / 自定义链接</span></td></tr>
+            {customLinks.length ? customLinks.map((n) => (
+              <tr key={n.key}>
+                <td>
+                  <div className="feat-cell">
+                    <span className="feat-chev-sp" />
+                    <span className="v2-tag green">外链</span>
+                    <input className="v2-fm-i feat-name" style={{ width: nameWidth(n.label) }} value={n.label || ''} onChange={(e) => patchNav(n.key, { label: e.target.value })} />
+                  </div>
+                </td>
+                <td><span className="feat-route" title={n.href}>{n.href || '（未填写链接）'}</span></td>
+                <td colSpan={3}><span className="feat-na">—</span></td>
+                <td className="feat-c"><Switch on={!n.hidden} onChange={(v) => patchNav(n.key, { hidden: !v })} title={n.footOnly ? '页脚显示（仅页脚导航，不进顶栏）' : '顶栏显示'} /></td>
+                <td className="feat-c" />
+                <td className="feat-c" style={{ whiteSpace: 'nowrap' }}>
+                  <button className="v2-link" onClick={() => onEditLink({ ...n })}>编辑</button>
+                  <button className="v2-link danger" onClick={() => removeCustom(n.key, n.label)}>删除</button>
+                </td>
+              </tr>
+            )) : <tr><td colSpan={8} className="feat-empty">暂无自定义外链，点击下方「＋ 添加自定义外链」新增</td></tr>}
           </tbody>
         </table>
       </div>
-
-      <div className="ct" style={{ marginTop: 18 }}>自定义外链</div>
-      <div className="cs">顶栏直接跳转的外部/自定义链接（与内置功能并列）</div>
-      {customLinks.length ? (
-        <div style={{ marginTop: 8 }}>
-          {customLinks.map((n) => (
-            <div key={n.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px', borderBottom: '1px solid var(--p-line2)' }}>
-              <Icon name="ext" size={15} style={{ color: 'var(--p-t4)' }} />
-              <span style={{ minWidth: 110, color: 'var(--aink)', fontWeight: 500 }}>{n.label}</span>
-              <span style={{ flex: 1, fontSize: 12, color: 'var(--p-t3)', fontFamily: 'ui-monospace,Menlo,monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={n.href}>{n.href || '（未填写链接）'}</span>
-              <Switch on={!n.hidden} onChange={(v) => patchNav(n.key, { hidden: !v })} title="顶栏显示" />
-              <button className="v2-link" onClick={() => onEditLink({ ...n })}>编辑</button>
-              <button className="v2-link danger" onClick={() => removeCustom(n.key, n.label)}>删除</button>
-            </div>
-          ))}
-        </div>
-      ) : <div style={{ fontSize: 12, color: 'var(--p-t4)', padding: '10px 4px' }}>暂无自定义外链，可点击下方「＋ 添加自定义外链」新增。</div>}
+      <div style={{ marginTop: 10, fontSize: 12, color: 'var(--p-t4)' }}>
+        纯权限项（管理后台、全校锡锡对话等）不在此页配置，请在「角色默认」中按角色勾选授权。
       </div>
     </>
   );
 }
 
 /* ================= Tab2：角色默认 ================= */
-function RoleMatrix({ cfg, setCfg, toast }) {
+export function RoleMatrix({ cfg, setCfg, toast }) {
   const cellVal = (feat, role) => ((feat.defaults || {})[role] !== false);
   const setCell = (key, childKey, role, v) => setCfg((c) => ({
     ...c,
@@ -416,14 +408,11 @@ function RoleMatrix({ cfg, setCfg, toast }) {
   const grouped = GROUPS.map((g) => {
     const items = [];
     cfg.features.filter((f) => f.group === g).forEach((f) => {
-      if (f.permKey) items.push({ key: f.key, childKey: null, label: f.label, feat: f });
-      (f.children || []).forEach((ch) => { if (ch.permKey) items.push({ key: f.key, childKey: ch.key, label: ch.label, feat: ch }); });
+      items.push({ key: f.key, childKey: null, label: f.label, feat: f });
+      (f.children || []).forEach((ch) => items.push({ key: f.key, childKey: ch.key, label: ch.label, feat: ch }));
     });
     return { group: g, items };
   }).filter((x) => x.items.length);
-
-  const th = { fontSize: 11.5, color: 'var(--p-t3)', fontWeight: 600, textAlign: 'center', padding: '8px 10px', borderBottom: '1.5px solid var(--p-line)' };
-  const tdx = { padding: '8px 10px', borderBottom: '1px solid var(--p-line2)', verticalAlign: 'middle' };
 
   return (
     <>
@@ -431,48 +420,50 @@ function RoleMatrix({ cfg, setCfg, toast }) {
         <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
         <span>下表为<b>角色默认</b>：新建 / 未单独授权的账号按此默认开通功能。已逐人授权的账号以个人授权为准，不受此处影响。</span>
       </div>
-      <div className="v2-card" style={{ maxWidth: 1040 }}>
-        <div className="ct">角色默认权限矩阵</div>
-        <div className="cs">行＝含权限点的功能 / 子功能；列＝四层角色；勾选后该角色默认获得对应权限点</div>
-        <div style={{ overflow: 'auto', marginTop: 10 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th style={{ ...th, textAlign: 'left' }}>功能 / 权限点</th>
-                {ROLES.map(([r, lb]) => (
-                  <th key={r} style={{ ...th, width: 148 }}>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table role-tbl">
+          <thead>
+            <tr>
+              <th>功能 / 权限点</th>
+              {ROLES.map(([r, lb]) => {
+                const colItems = grouped.flatMap((g) => g.items);
+                const allOn = colItems.length > 0 && colItems.every((it) => ((it.feat.defaults || {})[r] !== false));
+                return (
+                  <th key={r} style={{ textAlign: 'center', width: 150 }}>
                     <div>{lb}</div>
-                    <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 6 }}>
-                      <button className="v2-mini-btn" title="整列全开" onClick={() => colAll(r, true)}>全开</button>
-                      <button className="v2-mini-btn" title="整列全关" onClick={() => colAll(r, false)}>全关</button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 5 }}>
+                      <span style={{ fontSize: 11, color: 'var(--p-t4)' }}>整列</span>
+                      <Switch on={allOn} onChange={(v) => colAll(r, v)} title={allOn ? '点击整列全关' : '点击整列全开'} />
                     </div>
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {grouped.map(({ group, items }) => (
-                <React.Fragment key={group}>
-                  <tr><td colSpan={1 + ROLES.length} style={{ padding: '9px 10px 5px', fontSize: 12, fontWeight: 700, color: 'var(--p-t2)', background: '#F8FAFD' }}>{group}</td></tr>
-                  {items.map((it) => (
-                    <tr key={it.key + '.' + (it.childKey || 'self')}>
-                      <td style={{ ...tdx, paddingLeft: it.childKey ? 32 : 10 }}>
-                        {it.childKey && <span style={{ color: 'var(--p-t4)', marginRight: 6 }}>└</span>}
-                        <span style={{ color: 'var(--aink)', fontWeight: 500 }}>{it.label}</span>
-                        <span style={{ marginLeft: 8, fontSize: 10.5, color: 'var(--p-t4)', fontFamily: 'ui-monospace,Menlo,monospace' }} title={it.feat.permKey}>{it.feat.permKey}</span>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {grouped.map(({ group, items }) => (
+              <React.Fragment key={group}>
+                <tr className="feat-grp-tr"><td colSpan={1 + ROLES.length}><span className="feat-grp-name">{group}</span><span className="feat-grp-cnt">{items.length} 项</span></td></tr>
+                {items.map((it) => (
+                  <tr key={it.key + '.' + (it.childKey || 'self')}>
+                    <td>
+                      {it.childKey && <span className="feat-branch">└</span>}
+                      <span style={{ color: 'var(--aink)', fontWeight: 500, paddingLeft: it.childKey ? 14 : 0 }}>{it.label}</span>
+                      <span className="feat-key" style={{ marginLeft: 8 }} title={it.feat.permKey || ''}>{it.feat.permKey || '无需授权'}</span>
+                    </td>
+                    {ROLES.map(([r]) => (
+                      <td key={r} style={{ textAlign: 'center' }}>
+                        {it.feat.permKey
+                          ? <Switch on={cellVal(it.feat, r)} onChange={(v) => setCell(it.key, it.childKey, r, v)} title={`${ROLE_LABEL[r]} · ${it.label}`} />
+                          : <span className="feat-na" title="该功能无独立权限点，未登录可见，无需按角色授权">—</span>}
                       </td>
-                      {ROLES.map(([r]) => (
-                        <td key={r} style={{ ...tdx, textAlign: 'center' }}>
-                          <Switch on={cellVal(it.feat, r)} onChange={(v) => setCell(it.key, it.childKey, r, v)} title={`${ROLE_LABEL[r]} · ${it.label}`} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    ))}
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
       </div>
     </>
   );
@@ -487,21 +478,22 @@ function ScopeTab({ scopeCfg, setScopeCfg }) {
         <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
         <span>数据范围决定可查看的数仓数据：<b>无</b>＝看不到任何数据；<b>本院</b>＝仅本学院；<b>全校</b>＝全部学院（学院归属为「全校」的账号以其学院设置优先）。此配置由 <code>sys_config: rbac.data_scope</code> 驱动，不写死在代码，保存后立即生效。</span>
       </div>
-      <div className="v2-card" style={{ maxWidth: 760 }}>
-        <div className="ct">数据权限矩阵</div>
-        <div className="cs">行＝角色；列＝数据范围；游客固定为「无」（未登录不展示任何功能与数据）</div>
-        <div style={{ marginTop: 10 }}>
-          {SCOPE_ROLES.map(([r, lb]) => (
-            <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 4px', borderBottom: '1px solid var(--p-line2)' }}>
-              <span style={{ minWidth: 150, color: 'var(--aink)', fontWeight: 500 }}>{lb}{r === 'guest' && <span style={{ fontSize: 11, color: 'var(--p-t4)', marginLeft: 6 }}>（固定）</span>}</span>
-              {r === 'guest'
-                ? <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>无 —— 未登录不展示任何功能与数据</span>
-                : <select className="v2-select" style={{ width: 160 }} value={scopeCfg[r] || 'college'} onChange={(e) => setRole(r, e.target.value)}>
-                    {SCOPE_OPTS.map(([v, vl]) => <option key={v} value={v}>{vl}</option>)}
-                  </select>}
-            </div>
-          ))}
-        </div>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table">
+          <thead><tr><th style={{ width: 220 }}>角色</th><th>数据范围</th></tr></thead>
+          <tbody>
+            {SCOPE_ROLES.map(([r, lb]) => (
+              <tr key={r}>
+                <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{lb}{r === 'guest' && <span className="feat-key" style={{ marginLeft: 6 }}>（固定）</span>}</td>
+                <td>
+                  {r === 'guest'
+                    ? <span className="feat-na">无 —— 未登录不展示任何功能与数据</span>
+                    : <Select style={{ minWidth: 160 }} value={scopeCfg[r] || 'college'} onChange={(v) => setRole(r, v)} options={SCOPE_OPTS.map(([v, vl]) => ({ value: v, label: vl }))} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </>
   );

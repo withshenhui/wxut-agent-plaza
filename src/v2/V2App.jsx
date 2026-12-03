@@ -176,7 +176,8 @@ export function useSiteConfig() {
 
 export function TopNav({ page, onNav, user, guest, onLogin, onLogout, perms, kbBadge, resolved }) {
   const site = useSiteConfig();
-  const NAVS = resolved === undefined ? [] : renderNavs(resolved, { user, perms });
+  // footOnly 外链（如 AI教学工作台）只挂页脚导航，不进顶栏
+  const NAVS = resolved === undefined ? [] : renderNavs(resolved, { user, perms }).filter((n) => !n.footOnly);
   return (
     <nav className="v2-topnav">
       <a className="v2-brand" href="#/" onClick={(e) => { e.preventDefault(); onNav('plaza'); }}>
