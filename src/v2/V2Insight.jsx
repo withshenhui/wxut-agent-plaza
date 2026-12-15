@@ -190,26 +190,8 @@ function OverviewTab() {
   const subT = { fontSize: 12.5, fontWeight: 600, color: 'var(--p-t2)', margin: '10px 0 2px' };
 
   return (<>
-        {/* KPI 行（6 卡：窄屏 <1200px 由 .v2-kpi-6 媒体查询自适应为 3 列） */}
-        <div className="v2-kpi-row v2-kpi-6">
-          {[
-            { lb: '在校生', vl: students ? fmt(students.count) : '—', cmp: students ? `学籍口径（在校） · 数据日期 ${students.asOf}` : '学籍数仓加载中', bar: 'var(--el-primary)' },
-            { lb: '近 7 天对话', vl: chat7Total == null ? '—' : fmt(chat7Total), cmp: '按天累计 · 全平台', bar: 'var(--p-secondary)' },
-            { lb: '智能体广场', vl: `${fmt(st.list.length)}<small>个</small>`, cmp: `已上线 ${st.online.length} · 建设中 ${st.building.length} · 累计访问 ${fmt(st.visits)} 次`, bar: '#8B5CF6', html: true },
-            { lb: '平台模型', vl: `${fmt(st.ms.length)}<small>个</small>`, cmp: `本地部署 ${st.local.length} · 云端合作 ${st.ms.length - st.local.length}`, bar: 'var(--p-success)', html: true },
-            { lb: '知识库', vl: kb ? `${fmt(kb.libs)}<small>个</small>` : '—', cmp: kb ? `文件 ${fmt(kb.files)} · 知识块 ${fmt(kb.chunks)}` : '知识库统计加载中', bar: '#0EA5E9', html: true },
-            { lb: 'MCP 工具', vl: `${fmt(mcpTools)}<small>个</small>`, cmp: '锡锡导员 MCP · 全校服务', bar: '#F59E0B', html: true },
-          ].map((k) => (
-            <div key={k.lb} className="v2-kpi">
-              <span className="bar" style={{ background: k.bar }} />
-              <div className="lb">{k.lb}</div>
-              {k.html
-                ? <div className="vl" dangerouslySetInnerHTML={{ __html: k.vl }} />
-                : <div className="vl">{k.vl}</div>}
-              <div className="cmp">{k.cmp}</div>
-            </div>
-          ))}
-        </div>
+        {/* KPI 行（6 卡）——抽成 InsightKpi 供首页复用，保证口径一致 */}
+        <InsightKpi agents={agents} models={models} ov={ov} />
 
         {/* 图表三连：趋势 / 场景占比 / 模型画像 */}
         <div className="v2-ov-grid">
@@ -300,6 +282,69 @@ function OverviewTab() {
         </div>
 
   </>);
+}
+
+/* 全局洞察 KPI 六卡（洞察「公开洞察」页与首页共用，保证同口径） */
+export function InsightKpi({ agents, models, ov }) {
+  const list = agents || [];
+  const online = list.filter((a) => a.isBuilding !== 1 && a.status !== 0);
+  const building = list.filter((a) => a.isBuilding === 1);
+  const visits = list.reduce((s, a) => s + (a.visitCount || 0), 0);
+  const ms = models || [];
+  const local = ms.filter((m) => (m.tags || []).includes('本地部署'));
+  const students = (ov && ov.students && ov.students.count != null) ? ov.students : null;
+  const chat7d = (ov && Array.isArray(ov.chat7d) && ov.chat7d.length) ? ov.chat7d : null;
+  const chat7Total = chat7d ? chat7d.reduce((s, x) => s + (x.n || 0), 0) : null;
+  const kb = (ov && ov.kb) ? ov.kb : null;
+  const mcpTools = (ov && ov.mcpTools != null) ? Number(ov.mcpTools) : 84;
+  const fmt = (n) => (n || 0).toLocaleString();
+  return (
+    <div className="v2-kpi-row v2-kpi-6">
+      {[
+        { lb: '在校生', vl: students ? fmt(students.count) : '—', cmp: students ? `学籍口径（在校） · 数据日期 ${students.asOf}` : '学籍数仓加载中', bar: 'var(--el-primary)' },
+        { lb: '近 7 天对话', vl: chat7Total == null ? '—' : fmt(chat7Total), cmp: '按天累计 · 全平台', bar: 'var(--p-secondary)' },
+        { lb: '智能体广场', vl: `${fmt(list.length)}<small>个</small>`, cmp: `已上线 ${online.length} · 建设中 ${building.length} · 累计访问 ${fmt(visits)} 次`, bar: '#8B5CF6', html: true },
+        { lb: '平台模型', vl: `${fmt(ms.length)}<small>个</small>`, cmp: `本地部署 ${local.length} · 云端合作 ${ms.length - local.length}`, bar: 'var(--p-success)', html: true },
+        { lb: '知识库', vl: kb ? `${fmt(kb.libs)}<small>个</small>` : '—', cmp: kb ? `文件 ${fmt(kb.files)} · 知识块 ${fmt(kb.chunks)}` : '知识库统计加载中', bar: '#0EA5E9', html: true },
+        { lb: 'MCP 工具', vl: `${fmt(mcpTools)}<small>个</small>`, cmp: '锡锡导员 MCP · 全校服务', bar: '#F59E0B', html: true },
+      ].map((k) => (
+        <div key={k.lb} className="v2-kpi">
+          <span className="bar" style={{ background: k.bar }} />
+          <div className="lb">{k.lb}</div>
+          {k.html
+            ? <div className="vl" dangerouslySetInnerHTML={{ __html: k.vl }} />
+            : <div className="vl">{k.vl}</div>}
+          <div className="cmp">{k.cmp}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* 首页：自取模型/总览数据，渲染同一套 KPI 六卡（与「全局洞察」同口径，满宽带） */
+export function HomeInsightKpi({ agents }) {
+  const [models, setModels] = useState(null);
+  const [ov, setOv] = useState(null);
+  useEffect(() => {
+    Promise.all([
+      fetch(`${API_BASE}/models?category=general&size=50`).then((r) => r.json()).catch(() => ({})),
+      fetch(`${API_BASE}/models?category=vertical&size=50`).then((r) => r.json()).catch(() => ({})),
+    ]).then(([g, v]) => setModels([...(g.data?.records || []), ...(v.data?.records || [])])).catch(() => setModels([]));
+    // /insight/overview 后端要求登录：必须带 user_token，否则 403 → ov=null → 在校生/知识库/MCP 显示「—」
+    const tk = localStorage.getItem('user_token') || localStorage.getItem('admin_token');
+    fetch(`${API_BASE}/insight/overview`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
+      .then((r) => r.json()).then((j) => setOv(j && j.data ? j.data : null)).catch(() => setOv(null));
+  }, []);
+  if (models === null) {
+    return (
+      <div className="v2-kpi-row v2-kpi-6">
+        {['在校生', '近 7 天对话', '智能体广场', '平台模型', '知识库', 'MCP 工具'].map((lb) => (
+          <div key={lb} className="v2-kpi"><div className="lb">{lb}</div><div className="vl" style={{ color: 'var(--p-t4)' }}>…</div><div className="cmp">加载中</div></div>
+        ))}
+      </div>
+    );
+  }
+  return <InsightKpi agents={agents} models={models} ov={ov} />;
 }
 
 /* ================= 频道首页 ================= */
@@ -656,6 +701,8 @@ function DetailAiInsight({ detail, detailData, win }) {
   const [saved, setSaved] = useState(undefined); // undefined=查询中 null=无记录 {}=有记录
   const [rerun, setRerun] = useState(false); // 用户点「重新分析」
   const [savedAt, setSavedAt] = useState('');
+  const [curModel, setCurModel] = useState('');
+  useEffect(() => { fetch(`${API_BASE}/configs/llm/current-model`).then((r) => r.json()).then((j) => setCurModel(j.data || '')).catch(() => {}); }, []);
   useEffect(() => {
     let alive = true;
     setSaved(undefined); setRerun(false); setAiText(null); setStream(''); setThink(''); setSavedAt('');
@@ -706,7 +753,7 @@ function DetailAiInsight({ detail, detailData, win }) {
                 body: JSON.stringify({
                   scene: 'funding', studentId: String(detail.id), studentName: detail.name || '',
                   question: `精准资助分析 · ${win}天窗口 · ${detail.level === 'hi' ? '红灯' : detail.level === 'mid' ? '黄灯' : '绿灯'} · 独餐率${Math.round(Number(detail.pct) || 0)}%`,
-                  content: final, model: 'deepseek-v4-flash',
+                  content: final, model: curModel || undefined,
                 }),
               }).then((r) => r.json()).then((j) => { if (j.code === 200) setSavedAt(j.data?.updatedAt || ''); }).catch(() => {});
             }
@@ -747,6 +794,43 @@ function DetailAiInsight({ detail, detailData, win }) {
           : 'AI分析中…')}
         <span className="caret" style={{ display: useSaved || text ? 'none' : undefined }} /></div>
       {timeTag}
+    </div>
+  );
+}
+
+/* 数据权限门：进入任一分析工作台时判定数据范围，不满足则直接提示、不渲染任何面板。
+   - 未登录 → 登录引导（绝不给已登录者看"请登录"文案）
+   - 已登录但无「本院/全校」数据范围 → 权限提示
+   （功能权限在点击入口已判，见 V2App onOpenWorkbench） */
+export function NoDataScope({ onBack, loggedIn = true, onLogin }) {
+  const title = loggedIn ? '暂无可用的数据权限' : '请先登录后使用';
+  return (
+    <div className="v2-body" style={{ maxWidth: 1560 }}>
+      <button className="v2-btn ghost" onClick={onBack} style={{ marginBottom: 12 }}>← 返回数据洞察</button>
+      <div className="v2-card" style={{ padding: '56px 28px', textAlign: 'center' }}>
+        <div style={{ width: 66, height: 66, borderRadius: 18, background: 'var(--el-primary-l9)', color: 'var(--el-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          <Icon name="shield" size={32} />
+        </div>
+        <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--aink)' }}>{title}</div>
+        {loggedIn ? (
+          <>
+            <div style={{ fontSize: 13, color: 'var(--p-t3)', lineHeight: 1.9, maxWidth: 780, margin: '10px auto 0' }}>
+              AI 数据洞察分析仅对<b>已归属学院（本院数据）</b>或<b>已授予全校数据范围</b>的账号开放。
+              <br />当前账号未匹配到上述任一数据范围，因此无法查看本分析。
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--p-t4)', marginTop: 16 }}>
+              如需使用，请联系信息化与数据服务中心（dcc@wxit.edu.cn）为您的账号配置学院归属或数据范围。
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 13, color: 'var(--p-t3)', lineHeight: 1.9, maxWidth: 780, margin: '10px auto 0' }}>
+              AI 数据洞察分析涉及校内数据，需使用<b>统一身份认证</b>登录后使用。
+            </div>
+            {onLogin && <button className="v2-btn" style={{ marginTop: 20 }} onClick={onLogin}>统一身份认证登录</button>}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -827,7 +911,7 @@ export function FundingWorkbench({ onBack, toast, user, canExport, dataScope }) 
     '当前筛选:学院=' + (filters.college || '全部') + ' / 档位=' + (filters.level ? LVL[filters.level][0] : '全部') + (filters.q ? ' / 关键词=' + filters.q : ''),
     '说明:本名单为AI数据洞察生成的资助工作线索，不构成困难认定，请结合人工核实后按流程处理',
   ];
-  const expHead = () => ['学号', '姓名', '学院', '年级', '档位', '月就餐(顿)', '单顿均价(元)', '月食堂支出(元)', '消费分位'];
+  const expHead = () => ['学号', '姓名', '学院', '年级', '档位', '窗口就餐(顿)', '单顿均价(元)', '窗口食堂支出(元)', '消费分位'];
   const expRows = () => rows.map((s) => [s.id, s.name, s.college, s.grade, LVL[s.level][0], s.meals, Number(s.price).toFixed(2), s.spend, 'P' + Math.round(Number(s.pct) || 0)]);
   const doExport = (fmt) => {
     setExpOpen(false);
@@ -853,7 +937,8 @@ export function FundingWorkbench({ onBack, toast, user, canExport, dataScope }) 
                   <br />· <b>就餐频次</b>——观察窗内食堂就餐次数（达标门槛 ≥40 顿，确保可比性）
                   <br />· <b>消费水平</b>——单顿均价、观察窗食堂总支出
                   <br />· <b>参照基准</b>——同学院、同年级达标人群内的分位排名（PERCENT_RANK，控制院系与年级消费结构差异）
-                  <br />· <b>数据范围</b>——食堂/餐厅终端消费（终端字典识别），金额分→元换算
+                  <br />· <b>数据范围</b>——食堂窗口机消费（终端号段 1000–8999，排除门禁/淋浴/签到/开水机等非餐饮终端），金额分→元换算
+                  <br />· <b>样本要求</b>——同学院同年级达标不足 5 人时不做分位定档（样本过小，分位无统计意义）
                   <br /><b>红黄绿灯规则</b>
                   <br />· <b>红灯（高关注）</b>：同学院同年级单顿均价分位 <b>P5 以下</b>（最省的 5%），建议优先复核
                   <br />· <b>黄灯（中关注）</b>：分位 <b>P5 – P15</b>，建议纳入观察
@@ -990,8 +1075,8 @@ export function FundingWorkbench({ onBack, toast, user, canExport, dataScope }) 
           <table className="v2-table">
             <thead><tr>
               <th>学号</th><th>姓名</th><th>学院</th><th>年级</th><th>档位</th>
-              <th style={{ textAlign: 'right' }}>月就餐(顿)</th><th style={{ textAlign: 'right' }}>单顿均价(元)</th>
-              <th style={{ textAlign: 'right' }}>月食堂支出(元)</th><th style={{ textAlign: 'right' }}>消费分位</th>
+              <th style={{ textAlign: 'right' }}>窗口就餐(顿)</th><th style={{ textAlign: 'right' }}>单顿均价(元)</th>
+              <th style={{ textAlign: 'right' }}>窗口食堂支出(元)</th><th style={{ textAlign: 'right' }}>消费分位</th>
               <th>信号证据</th><th>操作</th>
             </tr></thead>
             <tbody>
@@ -1027,7 +1112,7 @@ export function FundingWorkbench({ onBack, toast, user, canExport, dataScope }) 
           <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span>
           <span>本页结果为<b>AI数据洞察生成的资助工作线索</b>，不构成困难认定。请结合谈心谈话、家庭情况复核后按学校资助流程处理；学生个人信息仅限授权岗位查看，导出操作将记录审计日志。</span>
         </div>
-        <div style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--p-t4)', marginTop: 12 }}>数据源：一卡通消费（终端含餐厅/食堂）· 宿管学籍映射 · 只读数仓实时查询 · 观察窗 {k.range}</div>
+        <div style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--p-t4)', marginTop: 12 }}>数据源：一卡通消费（食堂窗口机号段 1000–8999）· 宿管学籍映射 · 只读数仓实时查询 · 观察窗 {k.range}{k.unmapped > 0 ? ` · 另有 ${k.unmapped} 人有消费但未匹配学籍/宿舍名单，未纳入分位` : ''}</div>
         </>)}
       </div>
 

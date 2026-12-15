@@ -1,47 +1,51 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon, XixiLoading } from './ui.jsx';
 import { exportCsv, exportExcel } from './exportUtil.js';
+import { trackView } from '../api/insight';
 
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
 const LVL = { hi: ['红灯', 'hi'], mid: ['黄灯', 'mid'], watch: ['绿灯', 'watch'] };
+/* 口径阈值：优先取后端下发的 k.rules（单一来源），缺失时回退默认，杜绝文案与口径逻辑漂移 */
+const rule = (k, key, fb) => (k && k.rules && k.rules[key] != null) ? k.rules[key] : fb;
 
 /* 场景注册：口径+KPI标签+详情信号文案 */
 export const SCENES = {
   safety: {
     title: '学生安全分析',
-    sub: '基于宿管考勤的晚归 / 未归寝多频次识别 · 面向学工与保卫条线',
+    sub: '基于宿管考勤的未归寝频次识别 · 面向学工与保卫条线',
     ic: 'warn',
-    bannerDone: (k, w) => `安全信号已完成分析：近 ${w} 天识别红灯（高关注）${k.hi} 人、黄灯（中关注）${k.mid} 人。红灯人群未归寝达 8 次及以上（高频），建议逐一核实去向；绿灯为偶发未归（1–2 次，多数有请假或正当原因）；当前请假在册 ${k.onLeave} 人。`,
+    bannerDone: (k, w) => `安全信号已完成分析：近 ${w} 天识别红灯（高关注）${k.hi} 人、黄灯（中关注）${k.mid} 人${k.gateNights ? `（已结合本楼通道机核销 ${k.gateNights} 个深夜回楼夜）` : ''}。红灯人群净未归寝达 ${rule(k, 'noReturnHi', 8)} 次及以上（高频），建议逐一核实去向；绿灯为偶发未归（${rule(k, 'watchLo', 1)}–${rule(k, 'watchHi', 2)} 次，多数有请假或正当原因）；当前请假在册 ${k.onLeave} 人。`,
     kpis: (k, w) => [
       { lb: '观察窗', vl: `${w}天`, cmp: k.range, bar: 'var(--p-t4)' },
       { lb: '在册住宿人数', vl: (k.active || 0).toLocaleString(), cmp: '数据日期 ' + k.dataDate, bar: 'var(--p-t4)' },
       { lb: '请假在册', vl: (k.onLeave || 0).toLocaleString(), cmp: '当前日期在请假区间内', bar: '#8B5CF6' },
-      { lb: '红灯线索', vl: (k.hi || 0).toLocaleString(), cmp: '未归寝 ≥8 次（高频）', bar: '#E5484D' },
-      { lb: '黄灯线索', vl: (k.mid || 0).toLocaleString(), cmp: '未归 3–7 次（多次）', bar: '#F59E0B' },
-      { lb: '绿灯线索', vl: (k.watch || 0).toLocaleString(), cmp: '未归 1–2 次（偶发，多数有因）', bar: '#10B981' },
+      { lb: '红灯线索', vl: (k.hi || 0).toLocaleString(), cmp: `净未归 ≥${rule(k, 'noReturnHi', 8)} 次（高频）`, bar: '#E5484D' },
+      { lb: '黄灯线索', vl: (k.mid || 0).toLocaleString(), cmp: `净未归 ${rule(k, 'noReturnMidLo', 3)}–${rule(k, 'noReturnMidHi', 7)} 次（多次）`, bar: '#F59E0B' },
+      { lb: '绿灯线索', vl: (k.watch || 0).toLocaleString(), cmp: `净未归 ${rule(k, 'watchLo', 1)}–${rule(k, 'watchHi', 2)} 次（偶发，多数有因）`, bar: '#10B981' },
     ],
-    m1Label: '未归寝(次)', m2Label: '晚归(次)',
-    summary: (r) => `未归${r.m1}次${r.m2 > 0 ? ' · 晚归' + r.m2 + '次' : ''}${r.m1 >= 5 ? ' · 高频未归' : r.m1 >= 3 ? ' · 多次未归' : ' · 频繁晚归'}`,
-    miniKpis: (r) => [['未归寝', `${r.m1} 次`], ['晚归', `${r.m2} 次`], ['频次合计', r.m1 + r.m2], ['风险档位', LVL[r.level] ? LVL[r.level][0] : '']],
+    m1Label: '未归寝·净(次)', m2Label: '晚归(次)',
+    summary: (r) => `未归${r.m1}次${r.m_raw != null && r.m_raw > r.m1 ? '（原始' + r.m_raw + '，核销' + (r.m_raw - r.m1) + '）' : ''}${r.m2 > 0 ? ' · 晚归' + r.m2 + '次' : ''}${r.m1 >= 5 ? ' · 高频未归' : r.m1 >= 3 ? ' · 多次未归' : ' · 偶发未归'}`,
+    miniKpis: (r) => [['未归·净', `${r.m1} 次`], ['原始未归', `${r.m_raw != null ? r.m_raw : r.m1} 次`], ['晚归', `${r.m2} 次`], ['风险档位', LVL[r.level] ? LVL[r.level][0] : '']],
     detailSignals: (r) => [
-      ['未归寝次数', `${r.m1} 次`, r.m1 >= 8],
+      ['未归寝次数（净，扣请假与门禁）', `${r.m1} 次`, r.m1 >= 8],
+      ['原始未归寝次数（核销前）', `${r.m_raw != null ? r.m_raw : r.m1} 次`, false],
       ['晚归次数（22:30 后）', `${r.m2} 次`, false],
-      ['风险组合评分', r.m1 + r.m2 + ' 分（频次合计）', false],
+      ['风险组合评分', r.m1 + r.m2 + ' 分（净未归×2＋晚归）', false],
     ],
-    methodTip: '分析维度：观察窗内宿管考勤明细（state=6 为未归寝；time≥22:30 为晚归）。红黄绿灯规则：红灯=未归≥8次（高频）；黄灯=未归3–7次（多次）；绿灯=未归1–2次（偶发，多数有请假或正当原因）。注：数仓晚归时间字段（time≥22:30）近30天仅3条记录，晚归信号不可用，口径仅基于未归频次；未归≠违纪，请结合请假记录核验（详情弹窗提供逐日交叉）。',
+    methodTip: (k) => `分析维度：观察窗内宿管考勤明细（state=6 为未归寝；time≥22:30 为晚归）。未归口径已结合宿舍楼通道机核验：当晚 18:00 后或次日 06:00 前刷开本楼"进"通道机的夜视为深夜回楼，不再计为未归${k && k.gateNights ? `（本窗共核销 ${k.gateNights} 夜${k.rawHi != null ? `，红/黄/绿由 ${k.rawHi}/${k.rawMid}/${k.rawWatch} 修正为 ${k.hi}/${k.mid}/${k.watch}` : ''}）` : ''}。红黄绿灯规则：红灯=净未归≥${rule(k, 'noReturnHi', 8)}次（高频）；黄灯=净未归${rule(k, 'noReturnMidLo', 3)}–${rule(k, 'noReturnMidHi', 7)}次（多次）；绿灯=净未归${rule(k, 'watchLo', 1)}–${rule(k, 'watchHi', 2)}次（偶发，多数有请假或正当原因）。未归≠违纪，请结合请假记录核验（详情弹窗提供逐日交叉）。注：数仓晚归时间字段仅零星记录，晚归信号暂不可用，口径以未归频次为主${k && k.excludedDays && k.excludedDays.length ? `；宿管数据断供日（${k.excludedDays.join('、')}，全校 80%+ 无归寝刷卡记录）已从统计剔除` : ''}。`,
   },
   academic: {
     title: '学业预警分析',
     sub: '基于成绩数据的挂科门数与平均分识别 · 面向学工与教务条线',
     ic: 'grad',
-    bannerDone: (k) => `学业信号已完成分析：${k.range} 识别红灯（高关注）${k.hi} 人、黄灯（中关注）${k.mid} 人。红灯人群挂科达 3 门及以上，建议尽快约谈并制定学业帮扶计划。`,
+    bannerDone: (k) => `学业信号已完成分析：${k.range} 识别红灯（高关注）${k.hi} 人、黄灯（中关注）${k.mid} 人。红灯人群挂科达 ${rule(k, 'failHi', 3)} 门及以上，建议尽快约谈并制定学业帮扶计划。`,
     kpis: (k) => [
       { lb: '统计学期', vl: (k.dataDate || '').replace(/-1$/, ' 上').replace(/-2$/, ' 下'), cmp: k.range, bar: 'var(--p-t4)' },
       { lb: '有成绩学生', vl: (k.active || 0).toLocaleString(), cmp: '本学期有课程成绩记录', bar: 'var(--p-t4)' },
       { lb: '纳入统计', vl: (k.eligible || 0).toLocaleString(), cmp: '至少 1 门成绩', bar: 'var(--p-t4)' },
-      { lb: '红灯预警', vl: (k.hi || 0).toLocaleString(), cmp: '挂科 ≥3 门 · 数仓成绩停更中', bar: '#E5484D' },
-      { lb: '黄灯预警', vl: (k.mid || 0).toLocaleString(), cmp: '挂科 2 门', bar: '#F59E0B' },
-      { lb: '绿灯关注', vl: (k.watch || 0).toLocaleString(), cmp: '挂科 1 门且均分<65', bar: '#10B981' },
+      { lb: '红灯预警', vl: (k.hi || 0).toLocaleString(), cmp: `挂科 ≥${rule(k, 'failHi', 3)} 门 · 数据截至 ${k.dataDate || '最新学期'}`, bar: '#E5484D' },
+      { lb: '黄灯预警', vl: (k.mid || 0).toLocaleString(), cmp: `挂科 ${rule(k, 'failMid', 2)} 门`, bar: '#F59E0B' },
+      { lb: '绿灯关注', vl: (k.watch || 0).toLocaleString(), cmp: `挂科 ${rule(k, 'watchFail', 1)} 门且均分<${rule(k, 'watchAvg', 65)}`, bar: '#10B981' },
     ],
     m1Label: '挂科(门)', m2Label: '平均分',
     summary: (r) => `挂科${r.m1}门 · 均分${Number(r.m2).toFixed(1)}${r.m1 >= 3 ? ' · 学业风险高' : r.m1 === 2 ? ' · 需关注' : ' · 偏低'}`,
@@ -51,36 +55,38 @@ export const SCENES = {
       ['学期平均分', `${Number(r.m2).toFixed(1)} 分`, Number(r.m2) < 65],
       ['修读课程数', `${r.score} 门`, false],
     ],
-    methodTip: '分析维度：最近有完整成绩的学期（数仓成绩 2022-2023-1 后停更，系统自动取最新有数学期），按学生聚合挂科门数（总成绩<60）与平均分。红黄绿灯规则：红灯=挂科≥3门；黄灯=挂科2门；绿灯=挂科1门且平均分<65。数仓成绩数据 2022-2023-1 学期后未再同步，本分析基于最新可用学期；如需最新成绩请推动教务成绩数据接入数仓后自动切换。',
+    methodTip: (k) => `分析维度：最近完整学期（当前 ${k && k.dataDate ? k.dataDate : '自动识别'}；进行中学期成绩尚在陆续录入、未出全，不纳入），按课程去重后聚合——同一课程多次成绩取最高分（补考/重修通过不计挂科；缓考成绩未定不计）。挂科门数=课程最高分<60，平均分=课程最高分均值。红黄绿灯规则：红灯=挂科≥${rule(k, 'failHi', 3)}门；黄灯=挂科${rule(k, 'failMid', 2)}门；绿灯=挂科${rule(k, 'watchFail', 1)}门且平均分<${rule(k, 'watchAvg', 65)}（仅 1 门挂科但均分≥${rule(k, 'watchAvg', 65)} 的不进名单）。学期切换后口径自动跟随最新完整学期。`,
   },
   mental: {
     title: '学生心理健康关怀',
     sub: '消费骤降 + 归寝异常多信号组合识别 · 面向学工与心理中心（仅作关怀参考）',
     ic: 'heart',
-    bannerDone: (k) => `关怀信号已完成分析：近 30 天识别红灯（高关注）${k.hi} 人、黄灯（中关注）${k.mid} 人。红灯人群同时出现"食堂消费骤降（≥60%）与未归寝频次高（≥3次）"叠加信号，建议以关怀而非质询的方式接触。`,
+    bannerDone: (k) => `关怀信号已完成分析：近 30 天识别红灯（高关注）${k.hi} 人、黄灯（中关注）${k.mid} 人。红灯人群同时出现"食堂消费骤降（≥${rule(k, 'dropHi', 60)}%）与净未归寝频次高（≥${rule(k, 'noReturnHi', 3)}次）"叠加信号，建议以关怀而非质询的方式接触。`,
     kpis: (k) => [
       { lb: '观察窗', vl: '30天', cmp: k.range, bar: 'var(--p-t4)' },
       { lb: '活跃消费人数', vl: (k.active || 0).toLocaleString(), cmp: '数据日期 ' + k.dataDate, bar: 'var(--p-t4)' },
-      { lb: '触发信号人数', vl: (k.eligible || 0).toLocaleString(), cmp: '消费骤降或未归频次异常', bar: 'var(--p-t4)' },
-      { lb: '红灯关怀', vl: (k.hi || 0).toLocaleString(), cmp: '消费降≥60% 且 未归≥3', bar: '#E5484D' },
-      { lb: '黄灯关注', vl: (k.mid || 0).toLocaleString(), cmp: '消费降≥60%（未归<3）', bar: '#F59E0B' },
-      { lb: '绿灯留意', vl: (k.watch || 0).toLocaleString(), cmp: '消费降 40–60%', bar: '#10B981' },
+      { lb: '触发信号人数', vl: (k.eligible || 0).toLocaleString(), cmp: '前半月有就餐且近半月消费骤降≥40%', bar: 'var(--p-t4)' },
+      { lb: '红灯关怀', vl: (k.hi || 0).toLocaleString(), cmp: `消费降≥${rule(k, 'dropHi', 60)}% 且 净未归≥${rule(k, 'noReturnHi', 3)}`, bar: '#E5484D' },
+      { lb: '黄灯关注', vl: (k.mid || 0).toLocaleString(), cmp: `消费降≥${rule(k, 'dropHi', 60)}%（净未归<${rule(k, 'noReturnHi', 3)}）`, bar: '#F59E0B' },
+      { lb: '绿灯留意', vl: (k.watch || 0).toLocaleString(), cmp: `消费降 ${rule(k, 'dropMidLo', 40)}–${rule(k, 'dropHi', 60)}%`, bar: '#10B981' },
     ],
-    m1Label: '消费降幅(%)', m2Label: '未归(次)',
-    summary: (r) => `消费降${r.m1}%${r.m2 >= 3 ? ' · 未归' + r.m2 + '次（叠加）' : ''}${r.m1 >= 60 && r.m2 >= 3 ? ' · 多信号' : r.m1 >= 60 ? ' · 单信号' : ' · 轻度'}`,
-    miniKpis: (r) => [['消费降幅', `${r.m1}%`], ['未归次数', `${r.m2} 次`], ['组合评分', r.score], ['关怀档位', LVL[r.level] ? LVL[r.level][0] : '']],
+    m1Label: '消费降幅(%)', m2Label: '未归·净(次)',
+    summary: (r) => `消费降${r.m1}%${r.m2 >= 3 ? ' · 未归' + r.m2 + '次（叠加）' : ''}${r.m_raw != null && r.m_raw > r.m2 ? ' · 门禁核销' + (r.m_raw - r.m2) + '次' : ''}${r.m1 >= 60 && r.m2 >= 3 ? ' · 多信号' : r.m1 >= 60 ? ' · 单信号' : ' · 轻度'}`,
+    miniKpis: (r) => [['消费降幅', `${r.m1}%`], ['未归·净', `${r.m2} 次`], ['组合评分', r.score], ['关怀档位', LVL[r.level] ? LVL[r.level][0] : '']],
     detailSignals: (r) => [
       ['近15天食堂消费降幅', `${r.m1}%（对比前15天）`, r.m1 >= 60],
-      ['观察窗未归寝次数', `${r.m2} 次`, r.m2 >= 3],
-      ['组合评分', r.score + ' 分（降幅+未归×10）', false],
+      ['未归寝次数（净，扣请假与门禁）', `${r.m2} 次`, r.m2 >= 3],
+      ['原始未归寝次数（核销前）', `${r.m_raw != null ? r.m_raw : r.m2} 次`, false],
+      ['组合评分', r.score + ' 分（降幅+净未归×10）', false],
     ],
-    methodTip: '分析维度：前15天 vs 近15天食堂消费对比（降幅≥40% 触发）+ 30天未归寝频次。红黄绿灯规则：红灯=消费降≥60% 且未归≥3次（多信号叠加）；黄灯=消费降≥60%（单信号）；绿灯=消费降40–60%。特别提示：消费变化可能源于减肥、实习、返乡等正常原因，本分析仅作关怀线索，绝不可作为心理问题判断依据，接触方式务必温和。',
+    methodTip: (k) => `分析维度：前半月与近半月食堂消费对比（仅统计前半月有就餐记录的学生；降幅≥${rule(k, 'dropMidLo', 40)}% 触发）+ 30天未归寝频次（已结合宿舍楼通道机核验：当晚 18:00 后/次日 06:00 前刷开本楼"进"通道机的夜不计未归${k && k.gateNights ? `，本窗共核销 ${k.gateNights} 夜` : ''}）。红黄绿灯规则：红灯=消费降≥${rule(k, 'dropHi', 60)}% 且净未归≥${rule(k, 'noReturnHi', 3)}次（多信号叠加）；黄灯=消费降≥${rule(k, 'dropHi', 60)}%（单信号）；绿灯=消费降${rule(k, 'dropMidLo', 40)}–${rule(k, 'dropHi', 60)}%。特别提示：消费变化可能源于减肥、实习、返乡等正常原因，本分析仅作关怀线索，绝不可作为心理问题判断依据，接触方式务必温和${k && k.excludedDays && k.excludedDays.length ? `；宿管数据断供日（${k.excludedDays.join('、')}）已从未归统计中剔除` : ''}。`,
   },
 };
 
 /* 通用场景工作台（复用资助分析全部交互范式） */
 export function SceneWorkbench({ sceneKey, onBack, toast, user, canExport, dataScope }) {
   const cfg = SCENES[sceneKey];
+  useEffect(() => { trackView(sceneKey); }, [sceneKey]);
   const [win, setWin] = useState(30);
   const [k, setK] = useState(null);
   const [colleges, setColleges] = useState(null);
@@ -178,7 +184,7 @@ export function SceneWorkbench({ sceneKey, onBack, toast, user, canExport, dataS
             {cfg.title}
             <span className="v2-method-tip" tabIndex={0}>
               <Icon name="info" size={15} />
-              <span className="v2-method-pop"><b>{cfg.title} · 口径说明</b><br />{cfg.methodTip}</span>
+              <span className="v2-method-pop"><b>{cfg.title} · 口径说明</b><br />{typeof cfg.methodTip === 'function' ? cfg.methodTip(k) : cfg.methodTip}</span>
             </span>
           </div>
           <div className="v2-ph-sub">{cfg.sub}</div>
@@ -422,24 +428,48 @@ export function SceneWorkbench({ sceneKey, onBack, toast, user, canExport, dataS
               {(sceneKey === 'safety' || sceneKey === 'mental') && dwTab === 'leave' && detailData && (
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--aink)', margin: '16px 0 6px' }}>
-                    未归寝明细（{detailData.nights.length} 次 · 请假对应 {detailData.matched} 次 / 未请假 {detailData.unmatched} 次）
+                    未归寝明细（原始未归 {detailData.noReturnRaw != null ? detailData.noReturnRaw : detailData.nights.filter((n) => String(n.state) === '6').length} 夜 · 请假核销 {detailData.matched} · 门禁核销 {detailData.lateReturnNights || 0} · 净未归 {detailData.noReturnNet != null ? detailData.noReturnNet : '—'}）
                   </div>
                   <div style={{ maxHeight: 150, overflowY: 'auto', border: '1px solid var(--p-line2)', borderRadius: 9, padding: '4px 10px' }}>
-                    {detailData.nights.map((n) => (
-                      <div key={String(n.date)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid #F3F6FA', fontSize: 12 }}>
-                        <span style={{ color: 'var(--p-t2)' }}>{String(n.date).slice(0, 10)}{n.state !== '6' ? ' · 晚归 ' + String(n.time).slice(0, 5) : ''}</span>
-                        <span style={{ fontSize: 11, fontWeight: 600, color: n.onLeave ? 'var(--p-success)' : 'var(--abad)' }}>{n.onLeave ? '✓ 已请假' : '✗ 未请假'}</span>
-                      </div>
-                    ))}
+                    {detailData.nights.map((n) => {
+                      const isNoRet = String(n.state) === '6';
+                      const short = n.onLeave ? ['✓ 已请假', 'var(--p-success)'] : (n.gateCovered ? ['✓ 门禁核销', 'var(--p-primary)'] : ['✗ 未核实', 'var(--abad)']);
+                      return (
+                        <div key={String(n.date)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid #F3F6FA', fontSize: 12 }}>
+                          <span style={{ color: 'var(--p-t2)' }}>{String(n.date).slice(0, 10)}{!isNoRet ? ' · 晚归 ' + String(n.time).slice(0, 5) : ''}</span>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: short[1] }}>{short[0]}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                   {detailData.leaves.length > 0 && (
                     <div>
                       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--aink)', margin: '10px 0 4px' }}>观察窗内请假记录</div>
                       {detailData.leaves.map((l, i) => (
                         <div key={i} style={{ fontSize: 11.5, color: 'var(--p-t3)', padding: '3px 0', lineHeight: 1.6 }}>
-                          · {String(l.start_date).slice(0, 10)} ~ {String(l.end_date).slice(0, 10)}（{l.qjlx}）{l.reason ? '：' + l.reason : ''}
+                          · {String(l.start_date).slice(0, 10)} ~ {String(l.end_date).slice(0, 10)}（{l.qjlx || '未注明类型'}）{l.reason ? '：' + l.reason : ''}
                         </div>
                       ))}
+                    </div>
+                  )}
+                  {detailData.recentLeave && (
+                    <div style={{ fontSize: 11.5, color: 'var(--p-t3)', marginTop: 8, lineHeight: 1.6 }}>
+                      · 窗口前最近请假：{String(detailData.recentLeave.start_date).slice(0, 10)} ~ {String(detailData.recentLeave.end_date).slice(0, 10)}（{detailData.recentLeave.qjlx || '未注明类型'}{detailData.recentLeave.reason ? '：' + detailData.recentLeave.reason : ''}）——该假已结束，窗口内未覆盖未归日期，请核实是否续假或已返校。
+                    </div>
+                  )}
+                  {detailData.militaryLeave && (
+                    <div style={{ fontSize: 11.5, color: 'var(--abad)', marginTop: 8, lineHeight: 1.6 }}>
+                      · 兵役提示：请假原因涉及役前训练/应征入伍——长期未归可能属兵役期间正常离校，应先核对学籍（参军保留学籍/休学）与返校安排，不宜按失联或违纪处理。
+                    </div>
+                  )}
+                  {detailData.lateReturnNights > 0 && (
+                    <div style={{ fontSize: 11.5, color: 'var(--p-t2)', marginTop: 8, lineHeight: 1.6 }}>
+                      · 门禁核验：原始未归 {detailData.noReturnRaw != null ? detailData.noReturnRaw : detailData.nights.filter((n) => String(n.state) === '6').length} 夜中 {detailData.lateReturnNights} 夜在当晚 18:00 后或次日 06:00 前有本楼通道机进楼记录，已核销为「深夜回楼」（归寝判定按夜间截止时间，凌晨回楼会被记为未归）——扣除请假与门禁核销后净未归 {detailData.noReturnNet != null ? detailData.noReturnNet : '—'} 夜，建议核实剩余未核实夜的去向与实际在寝情况。
+                    </div>
+                  )}
+                  {detailData.excludedDays && detailData.excludedDays.length > 0 && (
+                    <div style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 8, lineHeight: 1.6 }}>
+                      · 宿管数据断供日（{detailData.excludedDays.join('、')}）全校 80% 以上学生无归寝刷卡记录，已从上述未归统计中剔除。
                     </div>
                   )}
                 </div>
@@ -463,7 +493,7 @@ export function SceneWorkbench({ sceneKey, onBack, toast, user, canExport, dataS
                     </div>
                   )}
                   <div style={{ fontSize: 11, color: 'var(--p-t4)', marginTop: 8, lineHeight: 1.7 }}>
-                    干扰项提示：挂科可能与家庭变故、健康、转专业适应等相关，先看单科分布（是集中某类课还是普遍低分）再约谈；成绩数仓停更于该学期，最新情况以教务为准。
+                    干扰项提示：挂科可能与家庭变故、健康、转专业适应等相关，先看单科分布（是集中某类课还是普遍低分）再约谈；此为按课程去重后的学期成绩（补考通过已不计挂科），进行中学期成绩尚在录入，最新情况以教务为准。
                   </div>
                 </div>
               )}
@@ -528,6 +558,8 @@ function SceneDetailAI({ detail, cfg, detailData, sceneKey, win }) {
   const [saved, setSaved] = useState(undefined); // undefined=查询中 null=无记录 {}=有记录
   const [rerun, setRerun] = useState(false); // 用户点「重新分析」
   const [savedAt, setSavedAt] = useState('');
+  const [curModel, setCurModel] = useState('');
+  useEffect(() => { fetch(`${API_BASE}/configs/llm/current-model`).then((r) => r.json()).then((j) => setCurModel(j.data || '')).catch(() => {}); }, []);
   useEffect(() => {
     let alive = true;
     setSaved(undefined); setRerun(false); setAiText(null); setStream(''); setThink(''); setSavedAt('');
@@ -578,7 +610,7 @@ function SceneDetailAI({ detail, cfg, detailData, sceneKey, win }) {
                 body: JSON.stringify({
                   scene: sceneKey, studentId: String(detail.id), studentName: detail.name || '',
                   question: `${cfg.title}分析 · ${lvlName}`,
-                  content: final, model: 'deepseek-v4-flash',
+                  content: final, model: curModel || undefined,
                 }),
               }).then((r) => r.json()).then((j) => { if (j.code === 200) setSavedAt(j.data?.updatedAt || ''); }).catch(() => {});
             }
