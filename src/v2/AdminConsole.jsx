@@ -1,0 +1,919 @@
+import React, { useEffect, useState } from 'react';
+import { Icon, Switch, Pager, Modal, confirmDialog, Select } from './ui.jsx';
+
+/* 管理后台·运维控制台页面集合：知识库治理 / 服务健康 / 登录日志 / 采集任务 / 敏感词 / 用量统计
+ * 统一复用后台样式（.v2-page-head / .v2-card / .v2-table / .v2-tag / .v2-btn / .v2-notice / Pager / Switch） */
+const API = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
+const token = () => localStorage.getItem('admin_token') || localStorage.getItem('user_token') || '';
+async function aj(method, path, body) {
+  const r = await fetch(API + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: 'Bearer ' + token() } : {}) },
+    body: body != null ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({ code: 500, message: '响应非 JSON' }));
+  if (j.code !== 200) throw new Error(j.message || ('HTTP ' + r.status));
+  return j.data;
+}
+const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
+const fmtSize = (b) => { b = Number(b) || 0; if (b < 1024) return b + ' B'; if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'; return (b / 1048576).toFixed(1) + ' MB'; };
+const dot = (on) => <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: on ? 'var(--p-success)' : 'var(--p-danger)', marginRight: 8, verticalAlign: 'middle' }} />;
+
+function Head({ title, sub, right }) {
+  return (
+    <div className="v2-page-head">
+      <div><div className="v2-ph-title">{title}</div><div className="v2-ph-sub">{sub}</div></div>
+      {right}
+    </div>
+  );
+}
+
+/* ================= 知识库治理 ================= */
+export function KbAdminPage({ toast }) {
+  const [list, setList] = useState(null);
+  const [q, setQ] = useState('');
+  const [maxMb, setMaxMb] = useState({ private: 100, dept: 500, public: 2048 });
+  const [detail, setDetail] = useState(null);
+  const [files, setFiles] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [creating, setCreating] = useState(null);
+  const load = () => aj('GET', '/kb/admin/list').then(setList).catch((e) => { setList([]); toast('加载失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const keys = ['private', 'dept', 'public'];
+    Promise.all(keys.map((k) => fetch(API + '/configs/kb.max_size_mb.' + k).then((r) => r.json()).catch(() => ({})))).then((js) => {
+      setMaxMb((prev) => { const m = { ...prev }; keys.forEach((k, i) => { const v = parseInt(((js[i].data || {}).configValue) || '', 10); if (v > 0) m[k] = v; }); return m; });
+    }).catch(() => {});
+  }, []);
+
+  const audit = async (kb, approve) => {
+    try { await aj('POST', `/kb/admin/${kb.id}/audit?approve=${approve}`, {}); toast(approve ? `已通过「${kb.name}」` : `已驳回「${kb.name}」`); load(); }
+    catch (e) { toast('操作失败：' + e.message); }
+  };
+  const del = async (kb) => {
+    if (!(await confirmDialog({ title: '删除知识库', text: `确认删除「${kb.name}」？将连带删除其文件、知识块与向量，不可恢复。`, okText: '删除', danger: true }))) return;
+    try { await aj('DELETE', `/kb/admin/${kb.id}`); toast('已删除'); if (detail && detail.id === kb.id) setDetail(null); load(); } catch (e) { toast('删除失败：' + e.message); }
+  };
+  const openDetail = (kb) => {
+    setDetail(kb); setFiles(null);
+    setEdit({ name: kb.name, description: kb.description || '', visibility: kb.visibility });
+    aj('GET', `/kb/${kb.id}/files`).then(setFiles).catch((e) => { setFiles([]); toast('文件加载失败：' + e.message); });
+  };
+  const reloadFiles = () => aj('GET', `/kb/${detail.id}/files`).then(setFiles).catch(() => {});
+  const delFile = async (f) => {
+    if (!(await confirmDialog({ title: '删除文件', text: `确认删除「${f.name}」？其知识块与向量一并删除。`, okText: '删除', danger: true }))) return;
+    try { await aj('DELETE', `/kb/${detail.id}/files/${f.id}`); toast('已删除'); reloadFiles(); load(); } catch (e) { toast('删除失败：' + e.message); }
+  };
+  const rebuild = async (f) => {
+    try { await aj('POST', `/kb/${detail.id}/files/${f.id}/rebuild`, {}); toast('已重新处理：' + f.name); reloadFiles(); } catch (e) { toast('重建失败：' + e.message); }
+  };
+  const saveInfo = async () => {
+    try { await aj('PUT', `/kb/admin/${detail.id}`, edit); toast('已保存'); setDetail(null); load(); } catch (e) { toast('保存失败：' + e.message); }
+  };
+  const doCreate = async () => {
+    const name = (creating.name || '').trim();
+    if (!name) { toast('请填写库名称'); return; }
+    try { await aj('POST', '/kb', { name, visibility: creating.visibility, description: creating.description || '' }); toast('已创建'); setCreating(null); load(); } catch (e) { toast('创建失败：' + e.message); }
+  };
+
+  if (!list) return <Head title="知识库管理" sub="全部知识库总览与治理" />;
+  const vis = { public: '公开库', dept: '部门库', private: '个人库' };
+  const rows = list.filter((k) => !q || ((k.name || '') + (k.description || '')).toLowerCase().includes(q.toLowerCase()));
+  const sizeCell = (k) => {
+    const lim = maxMb[k.visibility] || 500;
+    const used = (Number(k.sizeBytes) || 0) / 1048576;
+    const pct = Math.min(100, (used / lim) * 100);
+    return (
+      <div style={{ minWidth: 130 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--p-t4)' }}>
+          <span>{fmtSize(k.sizeBytes)}</span><span>/ {lim} MB</span>
+        </div>
+        <div style={{ height: 5, borderRadius: 3, background: 'var(--p-fill)', marginTop: 4, overflow: 'hidden' }}>
+          <div style={{ height: '100%', width: pct + '%', background: pct > 90 ? 'var(--p-danger)' : 'var(--el-primary)' }} />
+        </div>
+      </div>
+    );
+  };
+  return (<>
+    <Head title="知识库管理" sub={`全部知识库治理 · 共 ${list.length} 个`} right={<button className="v2-btn" onClick={() => setCreating({ name: '', visibility: 'private', description: '' })}><Icon name="plus" size={14} /> 新建库</button>} />
+    <div className="v2-filter-bar">
+      <input className="v2-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索 库名 / 描述" style={{ width: 260 }} />
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>名称</th><th>可见范围</th><th>状态</th><th style={{ textAlign: 'right' }}>文件</th><th style={{ textAlign: 'right' }}>知识块</th><th style={{ textAlign: 'right' }}>问答</th><th>容量</th><th>操作</th></tr></thead>
+        <tbody>
+          {rows.map((k) => (
+            <tr key={k.id}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{k.name}{k.description ? <span style={{ color: 'var(--p-t4)', fontWeight: 400, marginLeft: 8, fontSize: 12 }}>{k.description}</span> : null}</td>
+              <td><span className="v2-tag blue">{vis[k.visibility] || k.visibility}</span></td>
+              <td><span className={`v2-tag ${k.status === 'ok' ? 'ok' : k.status === 'pending' ? 'mid' : 'off'}`}>{k.status === 'ok' ? '已上线' : k.status === 'pending' ? '待审核' : '已驳回'}</span></td>
+              <td className="num" style={{ textAlign: 'right' }}>{fmt(k.fileCount)}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{fmt(k.chunkCount)}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{fmt(k.qaCount)}</td>
+              <td>{sizeCell(k)}</td>
+              <td>
+                <button className="v2-link" onClick={() => openDetail(k)}>详情</button>
+                {k.status === 'pending' && <><button className="v2-link" onClick={() => audit(k, true)}>通过</button><button className="v2-link" onClick={() => audit(k, false)}>驳回</button></>}
+                <button className="v2-link danger" onClick={() => del(k)}>删除</button>
+              </td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={8} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无知识库</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-notice blue" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>前台「知识库中心」负责上传/检索；此处可审核、查看文件、删除/重建文件、修改库信息与新建库。公开库/部门库需「知识库管理」权限（kb.manage）创建维护，未授权用户只读（预览/检索）；公开库创建后默认「待审核」，审核通过才对全员可见；单库容量上限按可见范围来自「基础配置 · kb.max_size_mb.private/dept/public」。</span></div>
+
+    {detail && (
+      <Modal title={`知识库详情 · ${detail.name}`} width={820} onClose={() => setDetail(null)}
+        footer={<><button className="v2-btn ghost" onClick={() => setDetail(null)}>关闭</button><button className="v2-btn" onClick={saveInfo}>保存信息</button></>}>
+        <div className="v2-fm-row"><label>名称</label><input className="v2-fm-i" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
+        <div className="v2-fm-row"><label>描述</label><input className="v2-fm-i" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} placeholder="可选" /></div>
+        <div className="v2-fm-row"><label>可见范围</label>
+          <select className="v2-select" value={edit.visibility} onChange={(e) => setEdit({ ...edit, visibility: e.target.value })}>
+            <option value="private">个人库</option><option value="dept">部门库</option><option value="public">公开库</option>
+          </select>
+          <span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>改为公开库将重新进入「待审核」</span>
+        </div>
+        <div style={{ marginTop: 14, fontSize: 13, fontWeight: 600, color: 'var(--aink)' }}>文件（{files ? files.length : '…'}）</div>
+        <div className="v2-tbl-wrap" style={{ marginTop: 8, maxHeight: 320, overflow: 'auto' }}>
+          <table className="v2-table">
+            <thead><tr><th>文件</th><th>状态</th><th style={{ textAlign: 'right' }}>大小</th><th style={{ textAlign: 'right' }}>块</th><th style={{ textAlign: 'right' }}>问答</th><th>操作</th></tr></thead>
+            <tbody>
+              {(files || []).map((f) => (
+                <tr key={f.id}>
+                  <td style={{ color: 'var(--aink)' }}>{f.name}</td>
+                  <td><span className={`v2-tag ${f.status === 'done' ? 'ok' : f.status === 'failed' ? 'off' : 'mid'}`}>{f.status === 'done' ? '已完成' : f.status === 'failed' ? '失败' : (f.stage || '处理中')}</span></td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmtSize(f.sizeBytes)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(f.chunkCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(f.qaCount)}</td>
+                  <td><button className="v2-link" onClick={() => rebuild(f)}>重建</button><button className="v2-link danger" onClick={() => delFile(f)}>删除</button></td>
+                </tr>
+              ))}
+              {files && !files.length && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '28px', color: 'var(--p-t4)' }}>该库暂无文件</td></tr>}
+              {!files && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '28px', color: 'var(--p-t4)' }}>加载中…</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+    )}
+
+    {creating && (
+      <Modal title="新建知识库" width={520} onClose={() => setCreating(null)}
+        footer={<><button className="v2-btn ghost" onClick={() => setCreating(null)}>取消</button><button className="v2-btn" onClick={doCreate}>创建</button></>}>
+        <div className="v2-fm-row"><label>名称</label><input className="v2-fm-i" value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} placeholder="如：XX学院制度库" /></div>
+        <div className="v2-fm-row"><label>可见范围</label>
+          <select className="v2-select" value={creating.visibility} onChange={(e) => setCreating({ ...creating, visibility: e.target.value })}>
+            <option value="private">个人库</option><option value="dept">部门库</option><option value="public">公开库</option>
+          </select>
+        </div>
+        <div className="v2-fm-row"><label>描述</label><input className="v2-fm-i" value={creating.description} onChange={(e) => setCreating({ ...creating, description: e.target.value })} placeholder="可选" /></div>
+        <div className="v2-notice blue" style={{ marginTop: 6 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>公开库创建后为「待审核」；个人库/部门库即时可用。文件仍在前台「知识库中心」上传。</span></div>
+      </Modal>
+    )}
+  </>);
+}
+
+/* ================= 服务健康 ================= */
+export function HealthPage({ toast }) {
+  const [list, setList] = useState(null);
+  const load = () => aj('GET', '/admin/health').then(setList).catch((e) => { setList([]); toast('探测失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  return (<>
+    <Head title="服务健康" sub="依赖服务在线状态 · TCP 可达性探测" right={<button className="v2-btn ghost" onClick={load}><Icon name="back" size={14} style={{ transform: 'rotate(180deg)' }} /> 重新探测</button>} />
+    {!list ? <div className="v2-loading">探测中…</div> : (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+        {list.map((s) => (
+          <div key={s.name} className="v2-card">
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--aink)' }}>{dot(s.online)}{s.name}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 8, fontFamily: 'ui-monospace,Menlo,monospace', wordBreak: 'break-all' }}>{s.detail || s.url || '—'}</div>
+            <div style={{ marginTop: 8 }}><span className={`v2-tag ${s.online ? 'ok' : 'off'}`}>{s.online ? '在线' : '离线'}</span>{s.ms != null && <span style={{ fontSize: 11, color: 'var(--p-t4)', marginLeft: 8 }}>{s.ms} ms</span>}</div>
+          </div>
+        ))}
+      </div>
+    )}
+  </>);
+}
+
+/* ================= 登录日志 ================= */
+export function LoginLogsPage({ toast }) {
+  const [data, setData] = useState(null);
+  const [page, setPage] = useState(1);
+  const [kw, setKw] = useState('');
+  const [sf, setSf] = useState('');
+  const load = () => aj('GET', `/admin/login-logs?page=${page}&size=20${kw ? '&keyword=' + encodeURIComponent(kw) : ''}${sf ? '&success=' + sf : ''}`)
+    .then(setData).catch((e) => { setData({ records: [], total: 0 }); toast('加载失败：' + e.message); });
+  useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [page, kw, sf]);
+  const rows = (data && data.records) || [];
+  return (<>
+    <Head title="登录日志" sub={`账号 / CAS 登录审计 · 共 ${data ? data.total : '—'} 条`} />
+    <div className="v2-filter-bar">
+      <input className="v2-search" value={kw} onChange={(e) => { setKw(e.target.value); setPage(1); }} placeholder="搜索 账号 / 昵称 / IP" style={{ width: 240 }} />
+      <select className="v2-select" value={sf} onChange={(e) => { setSf(e.target.value); setPage(1); }}>
+        <option value="">全部结果</option><option value="1">成功</option><option value="0">失败</option>
+      </select>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th style={{ width: 152 }}>时间</th><th>账号</th><th>昵称</th><th>方式</th><th>结果</th><th>IP</th><th>浏览器</th></tr></thead>
+        <tbody>
+          {rows.map((l) => (
+            <tr key={l.id}>
+              <td style={{ color: 'var(--p-t3)', fontSize: 12 }}>{(l.createTime || '').replace('T', ' ').slice(0, 19)}</td>
+              <td style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }}>{l.username}</td>
+              <td>{l.nickname || '—'}</td>
+              <td><span className="v2-tag blue">{l.method === 'cas' ? 'CAS' : l.method === 'wecom' ? '企微' : '账号'}</span></td>
+              <td><span className={`v2-tag ${l.success === 1 ? 'ok' : 'off'}`}>{l.success === 1 ? '成功' : '失败'}</span>{l.success !== 1 && l.msg ? <span style={{ fontSize: 11, color: 'var(--p-t4)', marginLeft: 6 }}>{l.msg}</span> : null}</td>
+              <td style={{ fontSize: 12, color: 'var(--p-t3)' }}>{l.ip || '—'}</td>
+              <td style={{ fontSize: 11, color: 'var(--p-t4)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={l.ua || ''}>{l.ua || '—'}</td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无登录记录</td></tr>}
+        </tbody>
+      </table>
+      <div className="v2-tbl-foot"><span>共 {data ? data.total : 0} 条</span><Pager page={page} total={data ? data.total : 0} size={20} onPage={setPage} /></div>
+    </div>
+  </>);
+}
+
+/* ================= 数据抓取（行业动态 / 就业推荐） ================= */
+const pickDate = (v, len = 10) => (v ? String(v).replace('T', ' ').slice(0, len) : '—');
+
+function StatCard({ label, value, sub }) {
+  return (
+    <div className="v2-card">
+      <div className="ct">{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--aink)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {sub && <div style={{ fontSize: 12, color: 'var(--p-t4)', marginTop: 4 }}>{sub}</div>}
+    </div>
+  );
+}
+
+/* 定时周期编辑器：读写 186 本机 crontab */
+const CRON_PRESETS = [
+  ['*/5 * * * *', '每 5 分钟'],
+  ['*/10 * * * *', '每 10 分钟'],
+  ['*/15 * * * *', '每 15 分钟'],
+  ['*/30 * * * *', '每 30 分钟'],
+  ['0 * * * *', '每小时'],
+  ['0 */2 * * *', '每 2 小时'],
+  ['0 */6 * * *', '每 6 小时'],
+];
+function CronEdit({ task, expr, toast, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [val, setVal] = useState('*/10 * * * *');
+  const [preset, setPreset] = useState('');
+  const [busy, setBusy] = useState(false);
+  const start = () => {
+    const e = expr || '';
+    setVal(e || '*/10 * * * *');
+    setPreset(CRON_PRESETS.some((p) => p[0] === e) ? e : 'custom');
+    setOpen(true);
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      const e = await aj('POST', '/admin/jobs/cron', { task, expr: val });
+      toast('定时周期已更新：' + e);
+      setOpen(false);
+      if (onSaved) onSaved(e);
+    } catch (e) { toast('保存失败：' + e.message); }
+    setBusy(false);
+  };
+  return (<>
+    <button className="v2-link" onClick={start}>修改周期</button>
+    {open && (
+      <Modal title="修改定时任务" width={520} onClose={() => setOpen(false)}
+        footer={<><button className="v2-btn ghost" onClick={() => setOpen(false)}>取消</button><button className="v2-btn" disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button></>}>
+        <div className="v2-fm-row"><label>常用频率</label>
+          <Select value={preset} onChange={(v) => { setPreset(v); if (v !== 'custom') setVal(v); }}
+            options={[{ value: 'custom', label: '自定义' }, ...CRON_PRESETS.map(([v, l]) => ({ value: v, label: `${l}（${v}）` }))]} style={{ width: 300 }} />
+        </div>
+        <div className="v2-fm-row"><label>Cron</label><input className="v2-fm-i" style={{ flex: '0 0 auto', width: 300 }} value={val} onChange={(e) => { setVal(e.target.value); setPreset('custom'); }} placeholder="*/30 * * * *" /></div>
+        <div className="v2-notice blue" style={{ marginTop: 6 }}>
+          <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+          <span>5 段表达式：分 时 日 月 周。保存后立即写入 186 本机 crontab，下一轮按新周期执行；正在运行的一轮不受影响。</span>
+        </div>
+      </Modal>
+    )}
+  </>);
+}
+
+function LogCard({ lines }) {
+  return (
+    <div className="v2-card" style={{ marginTop: 14 }}>
+      <div className="ct">最近日志</div>
+      <pre style={{ margin: '8px 0 0', fontSize: 11.5, lineHeight: 1.7, color: 'var(--p-t2)', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 240, overflow: 'auto' }}>{(lines || []).join('\n') || '（暂无日志）'}</pre>
+    </div>
+  );
+}
+
+/* ---- 行业动态（行业指令）---- */
+function IndustryScrapeTab({ toast }) {
+  const [st, setSt] = useState(null);
+  const [ov, setOv] = useState(null);
+  const [doms, setDoms] = useState([]);
+  const [news, setNews] = useState(null);
+  const [page, setPage] = useState(1);
+  const [dom, setDom] = useState('');
+  const [kwInput, setKwInput] = useState('');
+  const [kw, setKw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const domName = (code) => (doms.find((d) => d.code === code) || {}).name || code || '—';
+
+  useEffect(() => { const t = setTimeout(() => { setKw(kwInput); setPage(1); }, 300); return () => clearTimeout(t); }, [kwInput]);
+  const loadStatus = () => aj('GET', '/admin/industry').then(setSt).catch(() => setSt(null));
+  const loadOv = () => aj('GET', '/industry/admin/overview').then(setOv).catch(() => setOv(null));
+  const loadDoms = () => aj('GET', '/industry/admin/domains').then((d) => setDoms(d || [])).catch(() => setDoms([]));
+  const loadNews = (p) => aj('GET', `/industry/admin/news?domain=${encodeURIComponent(dom)}&keyword=${encodeURIComponent(kw)}&page=${p || page}&size=10`)
+    .then((d) => { setNews(d); if (p) setPage(p); }).catch((e) => { setNews({ list: [], total: 0 }); toast('资讯加载失败：' + e.message); });
+  useEffect(() => { loadStatus(); loadOv(); loadDoms(); }, []);
+  useEffect(() => { loadNews(1); }, [dom, kw]);
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      const m = await aj('POST', '/admin/industry/run', {});
+      toast(m || '已触发行业资讯采集');
+      setTimeout(() => { loadStatus(); loadOv(); loadNews(); }, 6000);
+    } catch (e) { toast('触发失败：' + e.message); }
+    setBusy(false);
+  };
+
+  const rows = (news && news.list) || [];
+  return (<>
+    <div className="v2-filter-bar">
+      <span style={{ fontSize: 12, color: 'var(--p-t4)' }}>{st ? `采集器：${st.name}` : '采集器状态加载中…'}</span>
+      <span style={{ marginLeft: 'auto' }} />
+      <CronEdit task="industry" expr={st && st.cronExpr} toast={toast} onSaved={loadStatus} />
+      <button className="v2-btn" onClick={run} disabled={busy}>{busy ? '触发中…' : '立即抓取'}</button>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
+      <StatCard label="资讯总量" value={ov ? fmt(ov.total) : '—'} sub="有效资讯（全部行业域）" />
+      <StatCard label="今日新增" value={ov ? fmt(ov.today) : '—'} sub="今天入库的资讯" />
+      <StatCard label="采集源" value={ov ? `${ov.sourcesEnabled || 0}/${ov.sources || 0}` : '—'} sub={ov && ov.sourcesFailing ? `异常源 ${ov.sourcesFailing} 个` : '启用 / 配置总数'} />
+      <StatCard label="采集周期" value={st ? (st.cron || '—').split('（')[0] : '—'} sub={st ? '定时任务（186 本机）' : ''} />
+    </div>
+    <LogCard lines={st && st.logTail} />
+    <div className="v2-card" style={{ marginTop: 14 }}>
+      <div className="ct" style={{ marginBottom: 10 }}>抓取数据列表</div>
+      <div className="v2-filter-bar" style={{ marginBottom: 12 }}>
+        <Select value={dom} onChange={(v) => { setDom(v); setPage(1); }} options={[{ value: '', label: '全部行业域' }, ...doms.map((d) => ({ value: d.code, label: d.name }))]} />
+        <input className="v2-search" value={kwInput} onChange={(e) => setKwInput(e.target.value)} placeholder="搜索标题" style={{ width: 220 }} />
+        {(dom || kw) && <button className="v2-link" onClick={() => { setDom(''); setKwInput(''); setKw(''); setPage(1); }}>清除筛选</button>}
+      </div>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table">
+          <thead><tr><th>标题</th><th style={{ width: 110 }}>行业域</th><th style={{ width: 150 }}>采集源</th><th style={{ width: 110 }}>发布时间</th><th style={{ width: 110 }}>抓取时间</th></tr></thead>
+          <tbody>
+            {rows.map((n) => (
+              <tr key={n.id}>
+                <td style={{ maxWidth: 460 }}>
+                  {n.url ? <a className="v2-link" href={n.url} target="_blank" rel="noreferrer" title={n.title}>{n.title}</a> : n.title}
+                </td>
+                <td><span className="v2-tag blue">{domName(n.domain)}</span></td>
+                <td style={{ fontSize: 12, color: 'var(--p-t3)' }}>{n.sourceName || '—'}</td>
+                <td className="num">{pickDate(n.publishDate)}</td>
+                <td className="num">{pickDate(n.fetchedAt, 16)}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={5} style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--p-t4)' }}>{news ? '没有匹配的资讯' : '加载中…'}</td></tr>}
+          </tbody>
+        </table>
+        <div className="v2-tbl-foot"><span>共 {news ? news.total : 0} 条</span><Pager page={page} total={news ? news.total : 0} size={10} onPage={(p) => { setPage(p); loadNews(p); }} /></div>
+      </div>
+    </div>
+    <Fold title="采集源管理" hint={`${(doms || []).length} 个行业域 · 新建 / 编辑 / 启停`}>
+      <IndustrySourcesCard toast={toast} doms={doms} />
+    </Fold>
+    <Fold title="行业域配置" hint="资讯归类与按学院/专业推送的匹配口径">
+      <IndustryDomainsCard toast={toast} />
+    </Fold>
+  </>);
+}
+
+/* ---- 就业推荐（岗位采集）---- */
+function EmploymentScrapeTab({ toast }) {
+  const [st, setSt] = useState(null);
+  const [list, setList] = useState(null);
+  const [page, setPage] = useState(1);
+  const [src, setSrc] = useState('');
+  const [staff, setStaff] = useState('active');
+  const [kwInput, setKwInput] = useState('');
+  const [kw, setKw] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const t = setTimeout(() => { setKw(kwInput); setPage(1); }, 300); return () => clearTimeout(t); }, [kwInput]);
+  const loadStatus = () => aj('GET', '/admin/jobs').then(setSt).catch((e) => { setSt(null); toast('加载失败：' + e.message); });
+  const loadList = (p) => aj('GET', `/admin/jobs/employment/list?page=${p || page}&size=20&q=${encodeURIComponent(kw)}&source=${encodeURIComponent(src)}&status=${encodeURIComponent(staff)}`)
+    .then((d) => { setList(d); if (p) setPage(p); }).catch((e) => { setList({ records: [], total: 0 }); toast('岗位加载失败：' + e.message); });
+  useEffect(() => { loadStatus(); }, []);
+  useEffect(() => { loadList(1); }, [kw, src, staff]);
+  const s = (st && st.stats) || {};
+  const state = (st && st.state) || {};
+  const run = async () => {
+    setBusy(true);
+    try {
+      const m = await aj('POST', '/admin/jobs/employment/run', {});
+      toast(m || '已触发');
+      setTimeout(() => { loadStatus(); loadList(); }, 6000);
+    } catch (e) { toast('触发失败：' + e.message); }
+    setBusy(false);
+  };
+  const rows = (list && list.records) || [];
+  return (<>
+    <div className="v2-filter-bar">
+      <span style={{ fontSize: 12, color: 'var(--p-t4)' }}>{st ? `采集器：${st.name}` : '采集器状态加载中…'}</span>
+      <span style={{ marginLeft: 'auto' }} />
+      <CronEdit task="employment" expr={st && st.cronExpr} toast={toast} onSaved={loadStatus} />
+      <button className="v2-btn" onClick={run} disabled={busy}>{busy ? '触发中…' : '立即抓取'}</button>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
+      <StatCard label="有效岗位" value={s.activeTotal != null ? fmt(s.activeTotal) : '—'} sub={s.total != null ? `库内累计 ${fmt(s.total)} 条` : 'status=active'} />
+      <StatCard label="今日新增" value={s.todayNew != null ? fmt(s.todayNew) : '—'} sub="今天入库 / 更新的岗位" />
+      <StatCard label="数据源" value={s.bySource ? s.bySource.length : '—'} sub={s.bySource && s.bySource.length ? s.bySource.map((x) => `${x.source} ${fmt(x.n)}`).join(' · ') : '91job / 高校人才网'} />
+      <StatCard label="采集周期" value={st ? (st.cron || '—').split('（')[0] : '—'} sub={state.cooldownSec > 0 ? `限流冷却中（约 ${Math.ceil(state.cooldownSec / 60)} 分钟）` : (state.page != null ? `正常翻页 · 当前第 ${state.page} 页` : '定时任务（186 本机）')} />
+    </div>
+    <div style={{ fontSize: 12, color: 'var(--p-t4)', marginTop: 10 }}>
+      最近入库：{s.lastFetchedAt ? pickDate(s.lastFetchedAt, 16) : '—'}
+      {s.lastFetchedAt ? '' : '（尚无入库记录）'}
+    </div>
+    <LogCard lines={st && st.logTail} />
+    <div className="v2-card" style={{ marginTop: 14 }}>
+      <div className="ct" style={{ marginBottom: 10 }}>抓取数据列表</div>
+      <div className="v2-filter-bar" style={{ marginBottom: 12 }}>
+        <Select value={src} onChange={(v) => { setSrc(v); setPage(1); }} options={[{ value: '', label: '全部数据源' }, { value: '91job', label: '江苏 91job' }, { value: 'gaoxiaojob', label: '高校人才网' }]} />
+        <Select value={staff} onChange={(v) => { setStaff(v); setPage(1); }} options={[{ value: 'active', label: '有效岗位' }, { value: 'expired', label: '已过期' }, { value: '', label: '全部状态' }]} />
+        <input className="v2-search" value={kwInput} onChange={(e) => setKwInput(e.target.value)} placeholder="搜索岗位 / 单位" style={{ width: 220 }} />
+        {(src || staff !== 'active' || kw) && <button className="v2-link" onClick={() => { setSrc(''); setStaff('active'); setKwInput(''); setKw(''); setPage(1); }}>清除筛选</button>}
+      </div>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table">
+          <thead><tr><th>岗位</th><th style={{ width: 160 }}>单位</th><th style={{ width: 90 }}>城市</th><th style={{ width: 110 }}>薪资</th><th style={{ width: 110 }}>学历</th><th style={{ width: 90 }}>来源</th><th style={{ width: 120 }}>抓取时间</th></tr></thead>
+          <tbody>
+            {rows.map((j) => (
+              <tr key={j.id}>
+                <td style={{ maxWidth: 380 }}>
+                  {j.url ? <a className="v2-link" href={j.url} target="_blank" rel="noreferrer" title={j.title}>{j.title}</a> : j.title}
+                </td>
+                <td style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={j.company || ''}>{j.company || '—'}</td>
+                <td>{j.city || '—'}</td>
+                <td style={{ fontSize: 12 }}>{j.salaryText || j.salary_text || '—'}</td>
+                <td style={{ fontSize: 12, color: 'var(--p-t3)' }}>{j.eduReq || j.edu_req || '—'}</td>
+                <td><span className={`v2-tag ${j.source === '91job' ? 'blue' : 'green'}`}>{j.source === '91job' ? '91job' : (j.source === 'gaoxiaojob' ? '高校人才网' : j.source)}</span></td>
+                <td className="num">{pickDate(j.fetchedAt || j.fetched_at, 16)}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--p-t4)' }}>{list ? '没有匹配的岗位' : '加载中…'}</td></tr>}
+          </tbody>
+        </table>
+        <div className="v2-tbl-foot"><span>共 {list ? list.total : 0} 条</span><Pager page={page} total={list ? list.total : 0} size={20} onPage={(p) => { setPage(p); loadList(p); }} /></div>
+      </div>
+    </div>
+  </>);
+}
+
+/* ---- 采集源与域配置（并入数据抓取，替代原「行业资讯」页）---- */
+function Fold({ title, hint, children }) {
+  return (
+    <details className="v2-card" style={{ marginTop: 14 }}>
+      <summary style={{ cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: 'var(--aink)', display: 'flex', alignItems: 'center', gap: 8, listStyle: 'none' }}>
+        <span style={{ fontSize: 10, color: 'var(--p-t4)' }}>▶</span>{title}
+        {hint && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--p-t4)' }}>{hint}</span>}
+      </summary>
+      <div style={{ marginTop: 12 }}>{children}</div>
+    </details>
+  );
+}
+
+function IndustrySourcesCard({ toast, doms }) {
+  const [sources, setSources] = useState(null);
+  const [form, setForm] = useState(null);   // null=不显示；{id?,domain,name,url,kind,listPattern,fetchGap}
+  const load = () => aj('GET', '/industry/admin/sources').then(setSources).catch((e) => { setSources([]); toast('资讯源加载失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  const domName = (c) => (doms.find((d) => d.code === c) || {}).name || c || '—';
+  const save = async () => {
+    if (!form.name || !form.url || !form.domain) return toast('请填写名称/地址/行业域');
+    try {
+      if (form.id) await aj('PUT', `/industry/admin/sources/${form.id}`, form);
+      else await aj('POST', '/industry/admin/sources', form);
+      setForm(null); toast('已保存'); load();
+    } catch (e) { toast('保存失败：' + e.message); }
+  };
+  const toggle = async (s, v) => { try { await aj('PUT', `/industry/admin/sources/${s.id}`, { ...s, enabled: v ? 1 : 0 }); load(); } catch (e) { toast('失败：' + e.message); } };
+  return (<>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+      <button className="v2-btn ghost" onClick={() => setForm({ domain: doms[0] ? doms[0].code : 'zhizao', name: '', url: '', kind: 'html', listPattern: '', fetchGap: 3 })}>新建源</button>
+    </div>
+    {form && (
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 12px' }}>
+        <Select value={form.domain} onChange={(v) => setForm({ ...form, domain: v })} options={doms.map((d) => ({ value: d.code, label: d.name }))} />
+        <input className="v2-fm-i" style={{ width: 160 }} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="源名称" />
+        <input className="v2-fm-i" style={{ flex: 1, minWidth: 240 }} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="列表页/RSS 地址" />
+        <Select value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} options={[{ value: 'html', label: 'html' }, { value: 'rss', label: 'rss' }]} />
+        <input className="v2-fm-i" style={{ flex: 1, minWidth: 240 }} value={form.listPattern || ''} onChange={(e) => setForm({ ...form, listPattern: e.target.value })} placeholder="html 链接正则（group1=href group2=标题）" />
+        <button className="v2-btn" onClick={save}>保存</button>
+        <button className="v2-btn ghost" onClick={() => setForm(null)}>取消</button>
+      </div>
+    )}
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>源</th><th>行业域</th><th>类型</th><th>最近采集</th><th>状态</th><th style={{ width: 70 }}>启用</th><th>操作</th></tr></thead>
+        <tbody>
+          {(sources || []).map((s) => (
+            <tr key={s.id}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{s.name}</td>
+              <td>{domName(s.domain)}</td>
+              <td style={{ color: 'var(--p-t3)' }}>{s.kind}</td>
+              <td style={{ color: 'var(--p-t3)', fontSize: 12 }}>{s.lastFetchAt ? String(s.lastFetchAt).replace('T', ' ').slice(0, 16) : '—'}</td>
+              <td>{s.lastStatus === 'ok' ? <span className="v2-tag ok">正常</span> : s.lastStatus === 'fail' ? <span className="v2-tag mid">失败×{s.failStreak}</span> : <span className="v2-tag off">未采</span>}</td>
+              <td><Switch on={s.enabled === 1} onChange={(v) => toggle(s, v)} /></td>
+              <td><button className="v2-link" onClick={() => setForm({ ...s })}>编辑</button></td>
+            </tr>
+          ))}
+          {sources && !sources.length && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无资讯源</td></tr>}
+          {!sources && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>加载中…</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  </>);
+}
+
+function IndustryDomainsCard({ toast }) {
+  const [domRows, setDomRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const splitList = (s) => String(s || '').split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+  const load = () => aj('GET', '/industry/admin/domains')
+    .then((ds) => setDomRows((ds || []).map((d) => ({
+      code: d.code || '', name: d.name || '',
+      kw: (d.keywords || []).join('，'), col: (d.colleges || []).join('，'), mk: (d.majorKeywords || []).join('，'),
+    })))).catch((e) => { setDomRows([]); toast('域配置加载失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await aj('PUT', '/industry/admin/domains', domRows.map((r) => ({
+        code: r.code.trim(), name: r.name.trim(),
+        keywords: splitList(r.kw), colleges: splitList(r.col), majorKeywords: splitList(r.mk),
+      })));
+      toast('域配置已保存'); load();
+    } catch (e) { toast('保存失败：' + e.message); }
+    setBusy(false);
+  };
+  const del = async (i) => {
+    const r = domRows[i];
+    if (!(await confirmDialog({ title: '删除行业域', text: `确认删除「${r.name || r.code}」？该域下已有资讯将不再参与推送匹配（资讯本身保留）。保存后生效。`, okText: '删除', danger: true }))) return;
+    setDomRows((prev) => prev.filter((_, j) => j !== i));
+  };
+  return (<>
+    <div style={{ fontSize: 12, color: 'var(--p-t4)', marginBottom: 10 }}>行业域决定资讯归类与「按学院/专业推送」的匹配口径：对口学院填学院编码，专业关键词匹配学生学籍专业名。多项用逗号分隔，保存后全站生效。</div>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 10 }}>
+      <button className="v2-btn ghost" onClick={() => setDomRows((prev) => [...(prev || []), { code: '', name: '', kw: '', col: '', mk: '' }])}>新增域</button>
+      <button className="v2-btn" onClick={save} disabled={busy || !domRows}>{busy ? '保存中…' : '保存域配置'}</button>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th style={{ width: 100 }}>域编码</th><th style={{ width: 160 }}>域名称</th><th>检索关键词</th><th style={{ width: 180 }}>对口学院编码</th><th>专业关键词</th><th style={{ width: 60 }}>操作</th></tr></thead>
+        <tbody>
+          {(domRows || []).map((r, i) => (
+            <tr key={i}>
+              <td><input className="v2-fm-i" style={{ width: 90 }} value={r.code} onChange={(e) => setDomRows((prev) => prev.map((x, j) => (j === i ? { ...x, code: e.target.value } : x)))} placeholder="如 gaoxiao" /></td>
+              <td><input className="v2-fm-i" style={{ width: 150 }} value={r.name} onChange={(e) => setDomRows((prev) => prev.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="域名称" /></td>
+              <td><input className="v2-fm-i" style={{ width: '100%', minWidth: 160 }} value={r.kw} onChange={(e) => setDomRows((prev) => prev.map((x, j) => (j === i ? { ...x, kw: e.target.value } : x)))} placeholder="逗号分隔" /></td>
+              <td><input className="v2-fm-i" style={{ width: 170 }} value={r.col} onChange={(e) => setDomRows((prev) => prev.map((x, j) => (j === i ? { ...x, col: e.target.value } : x)))} placeholder="如 zhizao,jiqiren" /></td>
+              <td><input className="v2-fm-i" style={{ width: '100%', minWidth: 160 }} value={r.mk} onChange={(e) => setDomRows((prev) => prev.map((x, j) => (j === i ? { ...x, mk: e.target.value } : x)))} placeholder="如 机械,数控,模具" /></td>
+              <td><button className="v2-link" onClick={() => del(i)}>删除</button></td>
+            </tr>
+          ))}
+          {domRows && !domRows.length && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无域配置，点「新增域」创建</td></tr>}
+          {!domRows && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>加载中…</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  </>);
+}
+
+export function JobsPage({ toast }) {
+  const [tab, setTab] = useState('industry');
+  return (<>
+    <Head title="数据抓取" sub="定时采集器的运行状态、抓取数据与手动触发（行业动态 / 就业推荐）" />
+    <div className="v2-tabs" style={{ marginBottom: 16 }}>
+      <div className={'v2-tab' + (tab === 'industry' ? ' on' : '')} onClick={() => setTab('industry')}>行业动态</div>
+      <div className={'v2-tab' + (tab === 'employment' ? ' on' : '')} onClick={() => setTab('employment')}>就业推荐</div>
+    </div>
+    {tab === 'industry' ? <IndustryScrapeTab toast={toast} /> : <EmploymentScrapeTab toast={toast} />}
+  </>);
+}
+
+
+/* ================= 敏感词 ================= */
+export function SensitivePage({ toast }) {
+  const [list, setList] = useState(null);
+  const [word, setWord] = useState('');
+  const [cat, setCat] = useState('');
+  const [test, setTest] = useState('');
+  const [testRes, setTestRes] = useState(null);
+  const load = () => aj('GET', '/admin/sensitive-words').then(setList).catch((e) => { setList([]); toast('加载失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  const add = async () => {
+    if (!word.trim()) return toast('请输入敏感词');
+    try { await aj('POST', '/admin/sensitive-words', { word: word.trim(), category: cat.trim() || null }); setWord(''); setCat(''); toast('已添加'); load(); }
+    catch (e) { toast('添加失败：' + e.message); }
+  };
+  const toggle = async (s, v) => { try { await aj('PUT', `/admin/sensitive-words/${s.id}`, { enabled: v ? 1 : 0 }); load(); } catch (e) { toast('失败：' + e.message); } };
+  const del = async (s) => { if (!(await confirmDialog({ title: '删除敏感词', text: `确认删除「${s.word}」？`, okText: '删除', danger: true }))) return; try { await aj('DELETE', `/admin/sensitive-words/${s.id}`); toast('已删除'); load(); } catch (e) { toast('失败：' + e.message); } };
+  const check = async () => { try { setTestRes(await aj('POST', '/admin/sensitive-words/check', { text: test })); } catch (e) { toast('检测失败：' + e.message); } };
+  return (<>
+    <Head title="敏感词与内容安全" sub={`维护敏感词表 · 共 ${list ? list.length : '—'} 条`} />
+    <div className="v2-card" style={{ marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input className="v2-fm-i" style={{ width: 200 }} value={word} onChange={(e) => setWord(e.target.value)} placeholder="敏感词（如：辱骂词）" />
+        <input className="v2-fm-i" style={{ width: 140 }} value={cat} onChange={(e) => setCat(e.target.value)} placeholder="分类（可选）" />
+        <button className="v2-btn" onClick={add}>添加</button>
+      </div>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>敏感词</th><th>分类</th><th style={{ width: 80 }}>启用</th><th>操作</th></tr></thead>
+        <tbody>
+          {(list || []).map((s) => (
+            <tr key={s.id}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{s.word}</td>
+              <td style={{ color: 'var(--p-t3)' }}>{s.category || '—'}</td>
+              <td><Switch on={s.enabled === 1} onChange={(v) => toggle(s, v)} /></td>
+              <td><button className="v2-link danger" onClick={() => del(s)}>删除</button></td>
+            </tr>
+          ))}
+          {list && !list.length && <tr><td colSpan={4} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无敏感词</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-card" style={{ marginTop: 14 }}>
+      <div className="ct">命中检测</div>
+      <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+        <input className="v2-fm-i" style={{ flex: 1, minWidth: 240 }} value={test} onChange={(e) => setTest(e.target.value)} placeholder="输入一段文本，检测是否命中敏感词" />
+        <button className="v2-btn ghost" onClick={check}>检测</button>
+      </div>
+      {testRes && <div className={`v2-notice ${testRes.hit ? 'warn' : 'blue'}`} style={{ marginTop: 12 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name={testRes.hit ? 'warn' : 'check'} size={15} /></span><span>{testRes.hit ? `命中：${(testRes.words || []).join('、')}` : '未命中任何敏感词'}</span></div>}
+    </div>
+  </>);
+}
+
+/* ================= 用量统计 ================= */
+export function UsagePage({ toast }) {
+  const [ov, setOv] = useState(null);
+  useEffect(() => {
+    const tk = localStorage.getItem('admin_token') || localStorage.getItem('user_token');
+    fetch(`${API}/insight/overview`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
+      .then((r) => r.json()).then((j) => setOv(j && j.data ? j.data : null)).catch(() => setOv(null));
+  }, []);
+  const chat7 = (ov && Array.isArray(ov.chat7d)) ? ov.chat7d : [];
+  const total = chat7.reduce((s, x) => s + (x.n || 0), 0);
+  const max = Math.max(1, ...chat7.map((x) => x.n || 0));
+  return (<>
+    <Head title="模型用量统计" sub="平台对话调用量 · 近 7 天" />
+    <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--el-primary)' }} /><div className="lb">近 7 天对话</div><div className="vl">{total.toLocaleString()}</div><div className="cmp">按天累计 · 全平台</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-secondary)' }} /><div className="lb">日均对话</div><div className="vl">{chat7.length ? Math.round(total / chat7.length).toLocaleString() : '—'}</div><div className="cmp">近 7 天平均</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-success)' }} /><div className="lb">峰值日</div><div className="vl">{max.toLocaleString()}</div><div className="cmp">单日最高对话量</div></div>
+    </div>
+    <div className="v2-card">
+      <div className="ct">每日对话量</div>
+      <div className="cs">柱高按本组最大值归一</div>
+      {chat7.length ? chat7.map((x) => (
+        <div key={x.d} className="v2-hbar-row"><span className="v2-hbar-name" style={{ width: 96 }}>{x.d}</span><div className="v2-hbar-track"><div style={{ width: `${((x.n || 0) / max) * 100}%`, background: 'var(--el-primary)' }} /></div><span className="v2-hbar-val">{(x.n || 0).toLocaleString()}</span></div>
+      )) : <div className="v2-empty" style={{ padding: '24px 0' }}>暂无对话用量数据</div>}
+    </div>
+    <div className="v2-notice warn" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>当前统计为「对话调用量」维度。token 级消耗明细需在模型侧记账接入，后续可补。</span></div>
+  </>);
+}
+
+/* ================= 算力·一体机（资源总览 + GPU） ================= */
+export function GpuOverviewPage({ toast }) {
+  const [ov, setOv] = useState(null);
+  const [gpu, setGpu] = useState(null);
+  const [trend, setTrend] = useState(null);
+  const load = () => {
+    aj('GET', '/admin/gpu/overview').then(setOv).catch((e) => { setOv([]); toast('加载失败：' + e.message); });
+    aj('GET', '/admin/gpu/hardware').then(setGpu).catch(() => setGpu({ rows: [], collector: false, apps: [] }));
+    aj('GET', '/admin/gpu/trend?hours=24').then(setTrend).catch(() => setTrend([]));
+  };
+  useEffect(() => { load(); }, []);
+  const models = ov || [];
+  const online = models.filter((m) => m.online).length;
+  const sum = (k) => models.reduce((s, m) => s + (m[k] || 0), 0);
+  const kvMax = models.reduce((mx, m) => Math.max(mx, m.kv == null ? 0 : m.kv), 0);
+  return (<>
+    <Head title="一体机" sub="校园智算一体机 · 实时负载（vLLM /metrics）" right={<button className="v2-btn ghost" onClick={load}><Icon name="back" size={14} style={{ transform: 'rotate(180deg)' }} /> 刷新</button>} />
+    <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(4,1fr)', marginBottom: 16 }}>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-success)' }} /><div className="lb">在线模型</div><div className="vl">{online}/5</div><div className="cmp">5×NVIDIA L20 · 245 一体机</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--el-primary)' }} /><div className="lb">累计 Prompt Tokens</div><div className="vl">{sum('promptTokens').toLocaleString()}</div><div className="cmp">自容器启动累计</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-secondary)' }} /><div className="lb">累计 Generation Tokens</div><div className="vl">{sum('genTokens').toLocaleString()}</div><div className="cmp">自容器启动累计</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: '#8B5CF6' }} /><div className="lb">累计成功请求</div><div className="vl">{sum('req').toLocaleString()}</div><div className="cmp">峰值 KV-cache {(kvMax * 100).toFixed(1)}%</div></div>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>模型</th><th>类型</th><th>端口</th><th>状态</th><th style={{ textAlign: 'right' }}>并发</th><th style={{ textAlign: 'right' }}>队列</th><th style={{ textAlign: 'right' }}>KV-cache</th><th style={{ textAlign: 'right' }}>累计 tokens(p/g)</th><th style={{ textAlign: 'right' }}>请求</th></tr></thead>
+        <tbody>
+          {models.map((m) => (
+            <tr key={m.port}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{m.name}</td>
+              <td><span className="v2-tag blue">{m.type}</span></td>
+              <td style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }}>:{m.port}</td>
+              <td>{dot(m.online)}<span style={{ color: m.online ? 'var(--p-success)' : 'var(--p-danger)', fontSize: 12 }}>{m.online ? '在线' : '离线'}</span></td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.running == null ? '—' : m.running}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.waiting == null ? '—' : m.waiting}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.kv == null ? '—' : (m.kv * 100).toFixed(2) + '%'}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(m.promptTokens || 0).toLocaleString()} / {(m.genTokens || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(m.req || 0).toLocaleString()}</td>
+            </tr>
+          ))}
+          {!models.length && <tr><td colSpan={9} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>加载中…</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-card" style={{ marginTop: 14 }}>
+      <div className="ct">GPU 硬件</div>
+      {gpu && gpu.collector && gpu.rows && gpu.rows.length ? (<>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 12, marginTop: 12 }}>
+          {gpu.rows.map((g) => {
+            const mp = (g.memUsed != null && g.memTotal) ? Math.round(g.memUsed / g.memTotal * 100) : null;
+            const uc = g.util == null ? 'var(--p-t4)' : g.util >= 90 ? 'var(--p-danger)' : g.util >= 60 ? 'var(--p-warning)' : 'var(--el-primary)';
+            const mc = mp == null ? 'var(--el-primary)' : mp >= 90 ? 'var(--p-danger)' : mp >= 75 ? 'var(--p-warning)' : 'var(--el-primary)';
+            return (
+              <div key={g.gpuIndex} className="v2-card" style={{ padding: '12px 14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <span style={{ fontSize: 12, color: 'var(--p-t3)' }}>GPU {g.gpuIndex}</span>
+                  <span style={{ fontSize: 11, color: 'var(--p-t4)' }}>{g.name}</span>
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--aink)', marginTop: 6 }}>{g.util == null ? '—' : g.util + '%'}<span style={{ fontSize: 11, fontWeight: 400, color: 'var(--p-t4)', marginLeft: 4 }}>利用率</span></div>
+                <div style={{ height: 5, borderRadius: 3, background: '#EDF1F6', overflow: 'hidden', marginTop: 5 }}><div style={{ height: '100%', width: (g.util || 0) + '%', background: uc }} /></div>
+                <div style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 8 }}>显存 <b style={{ color: 'var(--aink)' }}>{mp == null ? '—' : mp + '%'}</b>（{g.memUsed != null ? g.memUsed.toLocaleString() : '—'} / {g.memTotal != null ? g.memTotal.toLocaleString() : '—'} MB）</div>
+                <div style={{ height: 5, borderRadius: 3, background: '#EDF1F6', overflow: 'hidden', marginTop: 5 }}><div style={{ height: '100%', width: (mp || 0) + '%', background: mc }} /></div>
+                <div style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 8 }}>温度 {g.temp == null ? '—' : g.temp + '℃'} · {g.power == null ? '—' : g.power + 'W'}</div>
+              </div>
+            );
+          })}
+        </div>
+        {(() => {
+          const t = trend || [];
+          if (t.length < 2) return <div className="v2-empty" style={{ padding: '16px 0', fontSize: 12 }}>历史曲线积累中（每 5 分钟采样）</div>;
+          const W = 1000, H = 120, pad = 6, n = t.length;
+          const xs = (i) => pad + (W - 2 * pad) * (i / (n - 1));
+          const ys = (v) => H - pad - (H - 2 * pad) * (Math.max(0, Math.min(100, v || 0)) / 100);
+          const pts = (k) => t.map((d, i) => `${xs(i).toFixed(1)},${ys(Number(d[k])).toFixed(1)}`).join(' ');
+          return (
+            <div style={{ marginTop: 14 }}>
+              <div className="ct" style={{ fontSize: 13, fontWeight: 600, color: 'var(--p-t2)' }}>近 24 小时 GPU 趋势</div>
+              <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={120} preserveAspectRatio="none" style={{ display: 'block', marginTop: 8 }}>
+                <polyline points={pts('memPct')} fill="none" stroke="var(--p-success)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                <polyline points={pts('util')} fill="none" stroke="var(--el-primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+              </svg>
+              <div style={{ fontSize: 11, color: 'var(--p-t4)', marginTop: 4 }}><span style={{ color: 'var(--el-primary)' }}>■ 利用率</span>　<span style={{ color: 'var(--p-success)' }}>■ 显存%</span>　（各卡均值）</div>
+            </div>
+          );
+        })()}
+        {gpu.apps && gpu.apps.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <div className="ct" style={{ fontSize: 13, fontWeight: 600, color: 'var(--p-t2)', marginBottom: 8 }}>GPU 进程占用（实时）· 按卡分组</div>
+            <div className="v2-tbl-wrap">
+              <table className="v2-table">
+                <thead><tr><th>GPU / 模型</th><th>PID</th><th style={{ textAlign: 'right' }}>显存占用</th></tr></thead>
+                <tbody>
+                  {(gpu.rows || []).map((card) => {
+                    const procs = gpu.apps.filter((a) => a.gpuIndex === card.gpuIndex);
+                    if (!procs.length) return null;
+                    const tot = procs.reduce((s, a) => s + (a.memMB || 0), 0);
+                    const mp = card.memTotal ? Math.round(tot / card.memTotal * 100) : null;
+                    return (
+                      <React.Fragment key={card.gpuIndex}>
+                        <tr style={{ background: '#F8FAFD' }}>
+                          <td colSpan={3} style={{ fontWeight: 600, color: 'var(--p-t2)' }}>
+                            GPU {card.gpuIndex} · {procs.length} 个进程 · 合计 {tot.toLocaleString()} / {card.memTotal != null ? card.memTotal.toLocaleString() : '—'} MB{mp != null ? `（${mp}%）` : ''} · 利用率 {card.util == null ? '—' : card.util + '%'}
+                          </td>
+                        </tr>
+                        {procs.map((a, i) => (
+                          <tr key={i}>
+                            <td style={{ paddingLeft: 20, color: 'var(--aink)' }}><span style={{ color: 'var(--p-t4)', marginRight: 6 }}>└</span>{a.model || a.container || a.process || '—'}</td>
+                            <td style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }}>{a.pid}</td>
+                            <td className="num" style={{ textAlign: 'right' }}>{(a.memMB || 0).toLocaleString()} MB</td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </>) : <div className="v2-empty" style={{ padding: '20px 0' }}>GPU 硬件采集器未接入（二期）· 当前仅 App 层 KV-cache 可见</div>}
+    </div>
+  </>);
+}
+
+/* ================= 算力·模型 ================= */
+export function GpuModelsPage({ toast }) {
+  const [list, setList] = useState(null);
+  const load = () => aj('GET', '/admin/gpu/models').then(setList).catch((e) => { setList([]); toast('加载失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  return (<>
+    <Head title="一体机模型" sub={`校园智算一体机模型清单 · 共 ${list ? list.length : '—'} 个`} right={<button className="v2-btn ghost" onClick={load}><Icon name="back" size={14} style={{ transform: 'rotate(180deg)' }} /> 刷新</button>} />
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>模型</th><th>类型</th><th>端口</th><th>状态</th><th style={{ textAlign: 'right' }}>今日 Prompt</th><th style={{ textAlign: 'right' }}>今日 Gen</th><th style={{ textAlign: 'right' }}>今日请求</th><th style={{ textAlign: 'right' }}>KV-cache</th></tr></thead>
+        <tbody>
+          {(list || []).map((m) => (
+            <tr key={m.port}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{m.name}</td>
+              <td><span className="v2-tag blue">{m.type}</span></td>
+              <td style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }}>:{m.port}</td>
+              <td>{dot(m.online)}<span style={{ fontSize: 12, color: m.online ? 'var(--p-success)' : 'var(--p-danger)' }}>{m.online ? '在线' : '离线'}</span></td>
+              <td className="num" style={{ textAlign: 'right' }}>{(m.todayPrompt || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(m.todayGen || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(m.todayReq || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.kv == null ? '—' : (m.kv * 100).toFixed(2) + '%'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-notice blue" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>「今日」用量为快照差分（每 5 分钟采样）。模型的展示条目在「模型服务 · 模型管理」维护。</span></div>
+  </>);
+}
+
+/* ================= 算力·用量 ================= */
+export function GpuUsagePage({ toast }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10));
+  const [d, setD] = useState(null);
+  const load = () => aj('GET', `/admin/gpu/usage?from=${from}&to=${to}`).then(setD).catch((e) => { setD({ rows: [] }); toast('加载失败：' + e.message); });
+  useEffect(() => { load(); }, []);
+  const rows = (d && d.rows) || [];
+  return (<>
+    <Head title="一体机用量" sub="按模型 × 天的 tokens / 请求（快照差分）" />
+    <div className="v2-filter-bar">
+      <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>区间</span>
+      <input type="date" className="v2-fm-i" style={{ width: 160 }} value={from} onChange={(e) => setFrom(e.target.value)} />
+      <span style={{ color: 'var(--p-t4)' }}>~</span>
+      <input type="date" className="v2-fm-i" style={{ width: 160 }} value={to} onChange={(e) => setTo(e.target.value)} />
+      <button className="v2-btn" onClick={load}>查询</button>
+    </div>
+    <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--el-primary)' }} /><div className="lb">区间 Prompt Tokens</div><div className="vl">{d ? (d.totalPrompt || 0).toLocaleString() : '—'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-secondary)' }} /><div className="lb">区间 Generation Tokens</div><div className="vl">{d ? (d.totalGen || 0).toLocaleString() : '—'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: '#8B5CF6' }} /><div className="lb">区间请求数</div><div className="vl">{d ? (d.totalReq || 0).toLocaleString() : '—'}</div></div>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>日期</th><th>模型</th><th style={{ textAlign: 'right' }}>Prompt Tokens</th><th style={{ textAlign: 'right' }}>Generation Tokens</th><th style={{ textAlign: 'right' }}>请求数</th><th style={{ textAlign: 'right' }}>采样点</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td>{String(r.d || '').slice(0, 10)}</td>
+              <td style={{ color: 'var(--aink)' }}>{r.model}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(r.promptTokens || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(r.genTokens || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{(r.reqs || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right', color: 'var(--p-t4)' }}>{r.snaps}</td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无数据（采集器每 5 分钟采样，稍后即有）</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-notice warn" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span><span>tokens 为 vLLM 累计值的当日差分；若容器当日重启，差分可能偏小。采集中断时段不补零。</span></div>
+  </>);
+}
+
+/* ================= 算力·调用概览 ================= */
+export function GpuLogsPage({ toast }) {
+  const [ov, setOv] = useState(null);
+  const load = () => aj('GET', '/admin/gpu/overview').then(setOv).catch(() => setOv([]));
+  useEffect(() => { load(); }, []);
+  const models = ov || [];
+  return (<>
+    <Head title="调用概览" sub="一体机各模型实时调用快照（聚合）" right={<button className="v2-btn ghost" onClick={load}><Icon name="back" size={14} style={{ transform: 'rotate(180deg)' }} /> 刷新</button>} />
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>模型</th><th>状态</th><th style={{ textAlign: 'right' }}>累计请求</th><th style={{ textAlign: 'right' }}>平均时延</th><th style={{ textAlign: 'right' }}>首Token时延</th><th style={{ textAlign: 'right' }}>当前并发</th><th style={{ textAlign: 'right' }}>排队</th><th style={{ textAlign: 'right' }}>KV-cache</th></tr></thead>
+        <tbody>
+          {models.map((m) => (
+            <tr key={m.port}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{m.name}</td>
+              <td>{dot(m.online)}<span style={{ fontSize: 12, color: m.online ? 'var(--p-success)' : 'var(--p-danger)' }}>{m.online ? '在线' : '离线'}</span></td>
+              <td className="num" style={{ textAlign: 'right' }}>{(m.req || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.avgLatencyMs == null ? '—' : m.avgLatencyMs.toLocaleString() + ' ms'}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.avgTtftMs == null ? '—' : m.avgTtftMs.toLocaleString() + ' ms'}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.running == null ? '—' : m.running}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.waiting == null ? '—' : m.waiting}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{m.kv == null ? '—' : (m.kv * 100).toFixed(2) + '%'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-notice blue" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>vLLM 仅提供聚合指标，无逐条请求明细。如需「每条请求的模型/智能体/用户/token/耗时」明细，需在平台对话链路加记账（二期）。</span></div>
+  </>);
+}

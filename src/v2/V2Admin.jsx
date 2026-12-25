@@ -3,7 +3,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 // 与 V1 完全一致的后端接口地址（request.js 同源相对路径策略）
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
 import { useNavigate } from 'react-router-dom';
-import { Icon, Modal, Switch, Pager, useToast, AgentAvatar, CAT_ICON, confirmDialog } from './ui.jsx';
+import { Icon, Modal, Switch, Pager, Select, useToast, AgentAvatar, CAT_ICON, confirmDialog } from './ui.jsx';
+import { useSiteConfig } from './V2App.jsx';
 import * as agentApi from '../api/agent';
 import * as catApi from '../api/category';
 import * as modelApi from '../api/model';
@@ -13,8 +14,11 @@ import { summarizeLog } from './logContent.js';
 import ClientAdmin from './V2ClientAdmin.jsx';
 import * as fileApi from '../api/file';
 import * as configApi from '../api/config';
-import FeaturesAdmin from './V2FeaturesAdmin.jsx';
+import FeaturesAdmin, { RoleMatrix } from './V2FeaturesAdmin.jsx';
+import { KbAdminPage, HealthPage, LoginLogsPage, JobsPage, SensitivePage, UsagePage, GpuOverviewPage, GpuModelsPage, GpuUsagePage, GpuLogsPage } from './AdminConsole.jsx';
+import { FEATURE_DEFAULTS } from './featureConfig.js';
 import ConversationAdmin from './ConversationAdmin.jsx';
+import QualityAdmin from './QualityAdmin.jsx';
 import * as feedbackApi from '../api/feedback';
 import * as insightApi from '../api/insight';
 import WecomSimulator from './WecomSimulator.jsx';
@@ -25,36 +29,68 @@ const MENU_TREE = [
   { id: 'agent', icon: 'spark', label: '智能体', children: [
     { key: 'agents', icon: 'spark', label: '智能体管理' },
     { key: 'categories', icon: 'tag', label: '分类管理' },
+    { key: 'recycle', icon: 'folder', label: '回收站' },
   ] },
   { id: 'model', icon: 'chip', label: '模型服务', children: [
     { key: 'models', icon: 'chip', label: '模型管理' },
+    { key: 'llmprice', icon: 'chart', label: '价格雷达' },
     { key: 'llm', icon: 'sliders', label: '大模型配置' },
+  ] },
+  { id: 'compute', icon: 'chip', label: '算力服务器', children: [
+    { key: 'gpu', icon: 'chip', label: '一体机' },
+    { key: 'gpumodels', icon: 'sliders', label: '模型' },
+    { key: 'gpusage', icon: 'chart', label: '用量' },
+    { key: 'gpulogs', icon: 'doclog', label: '调用概览' },
   ] },
   { id: 'rbac', icon: 'users', label: '用户与权限', children: [
     { key: 'users', icon: 'users', label: '用户管理' },
+    { key: 'roles', icon: 'clipboard', label: '角色权限' },
     { key: 'features', icon: 'ext', label: '前台功能管理' },
   ] },
   { id: 'content', icon: 'send', label: '内容运营', children: [
+    { key: 'kbadmin', icon: 'book', label: '知识库管理' },
     { key: 'xixi', icon: 'headset', label: '锡锡导员管理' },
+    { key: 'quality', icon: 'chart', label: '运营与质量' },
     { key: 'feedback', icon: 'send', label: '意见反馈' },
     { key: 'clients', icon: 'download', label: '客户端管理' },
     { key: 'simulator', icon: 'phone', label: '企微仿真' },
+    { key: 'sensitive', icon: 'warn', label: '敏感词' },
   ] },
   { id: 'settings', icon: 'gear', label: '系统设置', children: [
     { key: 'basic', icon: 'gear', label: '基础配置' },
+    { key: 'backup', icon: 'doclog', label: '配置备份' },
     { key: 'files', icon: 'folder', label: '文件管理' },
     { key: 'logs', icon: 'doclog', label: '操作日志' },
+    { key: 'loginlogs', icon: 'users', label: '登录日志' },
+    { key: 'health', icon: 'check', label: '服务健康' },
+    { key: 'jobs', icon: 'download', label: '数据抓取' },
+    { key: 'usage', icon: 'chart', label: '用量统计' },
     { key: 'conversations', icon: 'chat', label: '对话管理' },
   ] },
 ];
 const TITLES = {
-  dashboard: '仪表盘', agents: '智能体管理', categories: '分类管理', models: '模型管理',
+  dashboard: '仪表盘', agents: '智能体管理', categories: '分类管理', models: '模型管理', llmprice: '价格雷达',
   users: '用户管理', feedback: '意见反馈', xixi: '锡锡导员管理', llm: '大模型配置', basic: '基础配置',
   clients: '客户端管理', files: '文件管理', logs: '操作日志', features: '前台功能管理',
-  simulator: '企微仿真', conversations: '对话管理',
+  simulator: '企微仿真', conversations: '对话管理', quality: '运营与质量', roles: '角色权限', recycle: '回收站', backup: '配置备份',
+  kbadmin: '知识库管理', sensitive: '敏感词与内容安全', health: '服务健康', jobs: '数据抓取', usage: '用量统计', loginlogs: '登录日志',
+  gpu: '一体机', gpumodels: '一体机模型', gpusage: '一体机用量', gpulogs: '调用概览',
 };
 
 const ROUTE_KEYS = Object.keys(TITLES);
+/* 后台子页 → 权限键（admin.*，role=admin 全通）：用于菜单按权限显隐 + 路由守卫。
+   后端写接口已有 hasRole('ADMIN') 兜底；这里收敛"能进后台的非 admin 角色"的可见面。 */
+const MENU_PERM = {
+  dashboard: 'admin.dashboard',
+  agents: 'admin.agent', categories: 'admin.agent', recycle: 'admin.agent',
+  models: 'admin.model', llm: 'admin.config', llmprice: 'admin.model',
+  gpu: 'admin.config', gpumodels: 'admin.config', gpusage: 'admin.config', gpulogs: 'admin.config',
+  users: 'admin.user', roles: 'admin.user', features: 'admin.user',
+  kbadmin: 'kb.manage', xixi: 'admin.xixi', quality: 'admin.quality', feedback: 'admin.dashboard', clients: 'admin.file',
+  simulator: 'admin.user', sensitive: 'admin.config',
+  basic: 'admin.config', backup: 'admin.config', files: 'admin.file', logs: 'admin.log', loginlogs: 'admin.log',
+  health: 'admin.config', jobs: 'admin.config', usage: 'admin.dashboard', conversations: 'admin.log',
+};
 
 /* 图标网格选择器：智能体用图标库，模型用供应商 logo */
 const ICON_CHOICES = ['dashboard', 'spark', 'tag', 'chip', 'cap', 'grad', 'briefcase', 'book', 'flask', 'wrench', 'robot', 'clipboard', 'chart', 'users', 'heart', 'headset', 'sliders', 'gear', 'folder', 'doclog', 'search', 'code', 'construction', 'check', 'download', 'send', 'ext'];
@@ -181,12 +217,35 @@ export default function V2Admin({ user, onLogout }) {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  // 切换页面后回到顶部；禁用浏览器自动滚动恢复
+  useEffect(() => { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; window.scrollTo(0, 0); }, [page]);
   // 点菜单 → page + 地址栏同步
   const go = useCallback((p) => {
     setPage(p);
     window.location.hash = '#/admin/' + p;
     window.scrollTo(0, 0);
   }, []);
+  // 后台子页权限：role=admin 全通；其余按 admin.*（默认矩阵）显隐并守卫
+  const isSysAdmin = user?.role === 'admin';
+  const adminCan = (k) => isSysAdmin || !!(user && (user.perms || []).includes(k || 'admin.dashboard'));
+  const menu = MENU_TREE
+    .map((n) => (n.children ? { ...n, children: n.children.filter((c) => adminCan(MENU_PERM[c.key])) } : n))
+    .filter((n) => (n.children ? n.children.length > 0 : adminCan(MENU_PERM[n.key])));
+  const firstAllowedPage = () => {
+    for (const n of MENU_TREE) {
+      if (n.children) {
+        for (const c of n.children) if (adminCan(MENU_PERM[c.key])) return c.key;
+      } else if (adminCan(MENU_PERM[n.key])) return n.key;
+    }
+    return null;
+  };
+  useEffect(() => {
+    if (!adminCan(MENU_PERM[page])) {
+      const p = firstAllowedPage();
+      if (p && p !== page) { setPage(p); window.location.hash = '#/admin/' + p; }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, user]);
   return (
     <div className="v2-admin-app">
       <aside className="v2-sidebar">
@@ -195,7 +254,7 @@ export default function V2Admin({ user, onLogout }) {
           <div><div className="t1">锡职大AI中台 <span style={{ fontSize: 9, color: 'var(--el-primary)', fontWeight: 700 }}>V2</span></div><div className="t2">WXUT AI CENTER · ADMIN</div></div>
         </div>
         <nav className="v2-side-menu">
-          {MENU_TREE.map((n) => (n.children ? (
+          {menu.map((n) => (n.children ? (
             <React.Fragment key={n.id}>
               <div className={`v2-menu-item grp${openGroups[n.id] ? ' open' : ''}`} onClick={() => setOpenGroups((p) => ({ ...p, [n.id]: !p[n.id] }))}>
                 <span className="ic"><Icon name={n.icon} /></span>{n.label}
@@ -230,20 +289,263 @@ export default function V2Admin({ user, onLogout }) {
           {page === 'agents' && <AgentsAdmin toast={toast} />}
           {page === 'categories' && <CatsAdmin toast={toast} />}
           {page === 'models' && <ModelsAdmin toast={toast} />}
+          {page === 'llmprice' && <LlmPriceAdmin toast={toast} />}
           {page === 'users' && <UsersAdmin toast={toast} />}
           {page === 'feedback' && <FeedbackAdmin toast={toast} />}
           {page === 'xixi' && <XixiAdmin toast={toast} />}
           {page === 'llm' && <LlmAdmin toast={toast} />}
           {page === 'clients' && <ClientAdmin toast={toast} />}
           {page === 'basic' && <BasicAdmin toast={toast} />}
+          {page === 'backup' && <BackupPage toast={toast} />}
+          {page === 'roles' && <RolesPage toast={toast} />}
+          {page === 'recycle' && <RecycleBin toast={toast} />}
+          {page === 'kbadmin' && <KbAdminPage toast={toast} />}
+          {page === 'health' && <HealthPage toast={toast} />}
+          {page === 'loginlogs' && <LoginLogsPage toast={toast} />}
+          {page === 'jobs' && <JobsPage toast={toast} />}
+          {page === 'sensitive' && <SensitivePage toast={toast} />}
+          {page === 'usage' && <UsagePage toast={toast} />}
+          {page === 'gpu' && <GpuOverviewPage toast={toast} />}
+          {page === 'gpumodels' && <GpuModelsPage toast={toast} />}
+          {page === 'gpusage' && <GpuUsagePage toast={toast} />}
+          {page === 'gpulogs' && <GpuLogsPage toast={toast} />}
           {page === 'features' && <FeaturesAdmin toast={toast} />}
           {page === 'simulator' && <WecomSimulator toast={toast} />}
           {page === 'files' && <FilesAdmin toast={toast} />}
           {page === 'logs' && <LogsAdmin />}
           {page === 'conversations' && <ConversationAdmin toast={toast} />}
+          {page === 'quality' && <QualityAdmin toast={toast} />}
         </div>
       </div>
     </div>
+  );
+}
+
+/* ================= 角色权限（独立页，复用「角色默认」矩阵） ================= */
+function RolesPage({ toast }) {
+  const [cfg, setCfg] = useState(null);
+  useEffect(() => {
+    configApi.getConfig('v2.features')
+      .then((d) => {
+        let v = null; try { v = JSON.parse(d?.configValue || 'null'); } catch { /* 走默认 */ }
+        setCfg(v && Array.isArray(v.features) && v.features.length ? v : JSON.parse(JSON.stringify(FEATURE_DEFAULTS)));
+      })
+      .catch(() => setCfg(JSON.parse(JSON.stringify(FEATURE_DEFAULTS))));
+  }, []);
+  if (!cfg) return (
+    <>
+      <div className="v2-page-head"><div><div className="v2-ph-title">角色权限</div><div className="v2-ph-sub">四层角色 × 功能/权限点 的默认授权矩阵</div></div></div>
+      <TableSkeleton rows={8} />
+    </>
+  );
+  const save = async () => {
+    try { await configApi.updateConfig('v2.features', JSON.stringify(cfg)); toast('角色默认权限已保存，前台刷新后生效'); }
+    catch (e) { toast('保存失败：' + e.message); }
+  };
+  return (
+    <>
+      <div className="v2-page-head"><div><div className="v2-ph-title">角色权限</div><div className="v2-ph-sub">四层角色 × 功能/权限点 的默认授权矩阵 · 与「前台功能管理」同源</div></div></div>
+      <RoleMatrix cfg={cfg} setCfg={setCfg} toast={toast} />
+      <div style={{ marginTop: 14 }}><button className="v2-btn" onClick={save}>保存角色默认</button></div>
+    </>
+  );
+}
+
+/* ================= 回收站（软删除恢复：已下架智能体） ================= */
+function RecycleBin({ toast }) {
+  const [list, setList] = useState(null);
+  const load = () => agentApi.searchAgents({ page: 1, size: 300, includeBuilding: 1, includeDisabled: 1 })
+    .then((d) => setList(((d && d.records) || []).filter((a) => a.status !== 1)))
+    .catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  if (!list) return (
+    <>
+      <div className="v2-page-head"><div><div className="v2-ph-title">回收站</div><div className="v2-ph-sub">已下架的智能体 · 可恢复或彻底删除</div></div></div>
+      <TableSkeleton rows={6} />
+    </>
+  );
+  const restore = async (a) => {
+    try { await agentApi.updateAgent(a.id, { ...toAgentPayload(a), status: 1 }); toast(`已恢复「${a.name}」`); load(); }
+    catch (e) { toast('恢复失败：' + e.message); }
+  };
+  const purge = async (a) => {
+    if (!(await confirmDialog({ title: '彻底删除', text: `确认彻底删除「${a.name}」？删除后卡片从广场即时消失，不可恢复。`, okText: '删除', danger: true }))) return;
+    try { await agentApi.deleteAgent(a.id); toast('已删除'); load(); } catch (e) { toast('删除失败：' + e.message); }
+  };
+  return (
+    <>
+      <div className="v2-page-head"><div><div className="v2-ph-title">回收站</div><div className="v2-ph-sub">已下架的智能体 · 共 {list.length} 个 · 可恢复或彻底删除</div></div></div>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table">
+          <thead><tr><th>图标</th><th>名称</th><th>分类</th><th>描述</th><th style={{ textAlign: 'right' }}>访问</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            {list.map((a) => (
+              <tr key={a.id}>
+                <td><span className="v2-ag-ic"><AgentAvatar agent={a} size={30} /></span></td>
+                <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{a.name}</td>
+                <td><span className="v2-tag blue">{a.categoryName}</span></td>
+                <td style={{ whiteSpace: 'nowrap' }}>{a.ownerUserId != null ? <span>{a.ownerName || ('用户#' + a.ownerUserId)}<span className="v2-tag mid" style={{ marginLeft: 4 }}>用户自建</span></span> : <span style={{ color: 'var(--p-t4)' }}>官方</span>}</td>
+                <td style={{ whiteSpace: 'normal', maxWidth: 180 }}>{(a.kbNames && a.kbNames.length) ? a.kbNames.map((n, i) => <span key={i} className="v2-tag mid" style={{ margin: '2px 4px 2px 0', display: 'inline-block' }}>{n}</span>) : <span style={{ color: 'var(--p-t4)' }}>—</span>}</td>
+                <td>{a.ownerUserId == null ? <span style={{ color: 'var(--p-t4)' }}>官方</span> : (() => { const ps = a.publishStatus || 'published'; const map = { private: ['mid', '仅自己'], pending: ['mid', '待审核'], published: ['ok', '已上架'], rejected: ['red', '已驳回'] }; const [cls, lb] = map[ps] || ['mid', ps]; return <span className={`v2-tag ${cls}`}>{lb}</span>; })()}</td>
+                <td style={{ whiteSpace: 'normal', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }} title={a.description || ''}>{a.description}</td>
+                <td className="num" style={{ textAlign: 'right' }}>{(a.visitCount || 0).toLocaleString()}</td>
+                <td><span className="v2-tag off">已下架</span></td>
+                <td>
+                  <button className="v2-link" onClick={() => restore(a)}>恢复</button>
+                  <button className="v2-link danger" onClick={() => purge(a)}>彻底删除</button>
+                </td>
+              </tr>
+            ))}
+            {!list.length && (
+              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+                  <Icon name="folder" size={36} style={{ color: '#C9D6E8' }} />
+                  <div style={{ fontSize: 13 }}>回收站为空</div>
+                </div>
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="v2-notice warn" style={{ marginTop: 14 }}>
+        <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span>
+        <span>「下架」即进入回收站：广场不展示、数据完整保留，可随时恢复；「彻底删除」不可恢复。</span>
+      </div>
+    </>
+  );
+}
+
+/* ================= 配置备份（sys_config 全量导出/导入） ================= */
+function BackupPage({ toast }) {
+  const [list, setList] = useState(null);
+  const load = () => configApi.listConfigs()
+    .then((d) => setList(Array.isArray(d) ? d : (d?.records || [])))
+    .catch(() => { setList([]); toast('加载失败'); });
+  useEffect(() => { load(); }, []);
+  const download = (name, text) => {
+    const b = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const u = URL.createObjectURL(b);
+    const a = document.createElement('a');
+    a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u);
+  };
+  const exp = async () => {
+    try {
+      const d = await configApi.listConfigs();
+      const arr = Array.isArray(d) ? d : (d?.records || []);
+      const obj = {};
+      arr.forEach((c) => { obj[c.configKey] = c.configValue; });
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T-]/g, '').slice(0, 12);
+      download(`ai中台-配置备份-${stamp}.json`, JSON.stringify(obj, null, 2));
+      toast(`已导出 ${arr.length} 项配置`);
+    } catch (e) { toast('导出失败：' + e.message); }
+  };
+  const imp = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    e.target.value = '';
+    let obj;
+    try { obj = JSON.parse(await f.text()); } catch { toast('文件不是合法 JSON'); return; }
+    const keys = Object.keys(obj || {});
+    if (!keys.length) { toast('没有可导入的配置项'); return; }
+    if (!(await confirmDialog({ title: '导入配置', text: `确认导入 ${keys.length} 项配置？将覆盖同名配置项（功能注册表、数据权限、大模型等），可能影响前台，请确认后再操作。`, okText: '导入', danger: true }))) return;
+    try {
+      let n = 0;
+      for (const k of keys) { await configApi.updateConfig(k, obj[k]); n += 1; }
+      toast(`已导入 ${n} 项配置，前台刷新后生效`);
+      load();
+    } catch (err) { toast('导入失败：' + err.message); }
+  };
+  return (
+    <>
+      <div className="v2-page-head"><div><div className="v2-ph-title">配置备份</div><div className="v2-ph-sub">系统配置（sys_config）的一键导出与导入恢复</div></div></div>
+      <div className="v2-card" style={{ maxWidth: 760 }}>
+        <div className="ct">备份与恢复</div>
+        <div className="cs">导出全部系统配置为 JSON 备份；导入备份文件可批量恢复同名配置项</div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+          <button className="v2-btn" onClick={exp} disabled={!list}>导出全部配置</button>
+          <label className="v2-btn ghost" style={{ cursor: 'pointer' }}>
+            导入备份文件
+            <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={imp} />
+          </label>
+          <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--p-t4)' }}>当前共 {list ? list.length : '—'} 项配置</span>
+        </div>
+      </div>
+      <div className="v2-notice warn" style={{ marginTop: 14 }}>
+        <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span>
+        <span>导出的备份文件包含大模型密钥等敏感配置，请妥善保管、勿外传。导入为覆盖式，建议先导出当前配置留底。</span>
+      </div>
+    </>
+  );
+}
+
+/* ================= 用户批量导入/导出 ================= */
+function exportUsersCsv(rows) {
+  const all = rows || [];
+  const cell = (s) => { s = s == null ? '' : String(s); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = ['用户名,昵称,角色'];
+  all.forEach((u) => lines.push(['\t' + (u.username || ''), cell(u.nickname || ''), cell(ROLE_LABELS[u.role] || u.role || '')].join(',')));
+  const csv = '\uFEFF' + lines.join('\r\n');
+  const b = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(b);
+  const a = document.createElement('a'); a.href = url; a.download = '用户清单.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+function ImportUsersModal({ toast, onClose, onDone }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const tmpl = '用户名,昵称,角色,学院ID,初始密码\n2013070823,张三,user,,\n2013070824,李四,college_admin,3,\n';
+  const dlTmpl = () => {
+    const b = new Blob(['\uFEFF' + tmpl], { type: 'text/csv;charset=utf-8' });
+    const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = '用户导入模板.csv'; a.click(); URL.revokeObjectURL(u);
+  };
+  const submit = async () => {
+    const lines = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!lines.length) { toast('请粘贴数据'); return; }
+    const rows = [];
+    lines.forEach((ln, i) => {
+      if (i === 0 && ln.indexOf('用户名') >= 0) return;
+      const p = ln.split(',').map((s) => s.trim().replace(/^\t/, ''));
+      if (!p[0]) return;
+      rows.push({ username: p[0], nickname: p[1] || undefined, role: p[2] || undefined, collegeId: p[3] || undefined, password: p[4] || undefined });
+    });
+    if (!rows.length) { toast('没有解析到有效行'); return; }
+    setBusy(true);
+    try {
+      const d = await userApi.importUsers(rows);
+      setRes(d);
+      toast(`导入完成：新建 ${d.created || 0} · 更新 ${d.updated || 0} · 跳过 ${d.skipped || 0}`);
+    } catch (e) { toast('导入失败：' + e.message); }
+    setBusy(false);
+  };
+  const created = res ? (res.results || []).filter((r) => r.initPassword) : [];
+  return (
+    <Modal title="批量导入用户" onClose={onClose}
+      footer={res
+        ? <button className="v2-btn" onClick={onDone}>完成</button>
+        : <><button className="v2-btn ghost" onClick={onClose}>取消</button><button className="v2-btn" disabled={busy} onClick={submit}>{busy ? '导入中…' : '开始导入'}</button></>}>
+      {!res ? (<>
+        <div style={{ fontSize: 12.5, color: 'var(--p-t3)', marginBottom: 8, lineHeight: 1.7 }}>
+          每行一个账号，逗号分隔：<b>用户名, 昵称, 角色, 学院ID, 初始密码</b>（后四项可留空：默认 普通用户 / 无学院 / 随机初始密码）。角色填 <code>user / college_admin / leader / admin</code>。已存在的用户名将<b>更新</b>昵称/角色/学院。
+        </div>
+        <div style={{ marginBottom: 8 }}><button className="v2-link" onClick={dlTmpl}>下载 CSV 模板</button></div>
+        <textarea className="v2-fm-i" style={{ width: '100%', minHeight: 180, fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }} value={text} onChange={(e) => setText(e.target.value)} placeholder={tmpl} />
+      </>) : (<>
+        <div className="v2-notice ok"><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="check" size={15} /></span><span>新建 {res.created || 0} · 更新 {res.updated || 0} · 跳过 {res.skipped || 0}</span></div>
+        {created.length > 0 && (
+          <div className="v2-card" style={{ marginTop: 12 }}>
+            <div className="ct">新建账号的初始密码</div>
+            <div className="cs">请转交用户，本页不长期保留</div>
+            <div style={{ marginTop: 8, fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12, lineHeight: 1.9 }}>
+              {created.map((r) => <div key={r.username}>{r.username} / {r.initPassword}</div>)}
+            </div>
+          </div>
+        )}
+        {(res.results || []).some((r) => !r.ok) && (
+          <div className="v2-notice warn" style={{ marginTop: 12 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span><span>跳过：{(res.results || []).filter((r) => !r.ok).map((r) => r.username + '（' + (r.msg || '') + '）').join('、')}</span></div>
+        )}
+      </>)}
+    </Modal>
   );
 }
 
@@ -254,20 +556,26 @@ function Dashboard({ go }) {
   const [st, setSt] = useState(null);
   const [loadedAt, setLoadedAt] = useState(null);
   const [users, setUsers] = useState(null);
+  const [mcpTools, setMcpTools] = useState(84);
   const refresh = () => {
     setSt(null); setUsers(null);
+    const adminTk = localStorage.getItem('admin_token');
+    const adminHeaders = adminTk ? { Authorization: 'Bearer ' + adminTk } : {};
     Promise.all([
-      fetch(`${API_BASE}/agents?size=100&includeBuilding=1`).then((r) => r.json()),
+      fetch(`${API_BASE}/agents?size=300&includeBuilding=1&includeDisabled=1`, { headers: adminHeaders }).then((r) => r.json()),
       fetch(`${API_BASE}/categories`).then((r) => r.json()),
       fetch(`${API_BASE}/models?category=general&size=200`).then((r) => r.json()),
       fetch(`${API_BASE}/models?category=vertical&size=200`).then((r) => r.json()),
       userApi.listUsers({ page: 1, size: 200 }).catch(() => null),
       insightApi.usage().catch(() => null),
-    ]).then(([a, c, g, v, us, iu]) => {
+      configApi.getConfig('stats.mcp_tools').catch(() => null),
+    ]).then(([a, c, g, v, us, iu, mc]) => {
       const agents = a.data?.records || [];
+      // 智能体数量与分类分布只统计已上线（status=1 且非建设中），建设中仅在「运营健康度」分档体现
+      const onlineAgents = agents.filter((x) => x.status === 1 && x.isBuilding !== 1);
       const models = [...(g.data?.records || []), ...(v.data?.records || [])];
       const catMap = new Map();
-      agents.forEach((x) => {
+      onlineAgents.forEach((x) => {
         const e = catMap.get(x.categoryName) || { n: 0, v: 0 };
         e.n += 1; e.v += x.visitCount || 0;
         catMap.set(x.categoryName, e);
@@ -275,17 +583,26 @@ function Dashboard({ go }) {
       const provMap = new Map();
       models.forEach((m) => provMap.set(m.provider, (provMap.get(m.provider) || 0) + 1));
       setUsers(us ? (us.records || []).length : null);
+      const mv = mc && mc.configValue != null ? parseInt(String(mc.configValue).trim(), 10) : NaN;
+      if (!isNaN(mv)) setMcpTools(mv);
       setSt({
         agents: a.data?.total ?? agents.length,
         cats: (c.data || []).length,
         models: models.length,
         visits: agents.reduce((s2, x) => s2 + (x.visitCount || 0), 0),
         top: [...agents].sort((x, y) => (y.visitCount || 0) - (x.visitCount || 0)).slice(0, 8),
-        byCat: (c.data || []).map((cc) => ({ label: cc.label, n: agents.filter((x) => x.categoryName === cc.label).length, v: agents.filter((x) => x.categoryName === cc.label).reduce((s2, x) => s2 + (x.visitCount || 0), 0) })),
+        online: onlineAgents.length,
+        byCat: (c.data || []).map((cc) => ({ label: cc.label, n: onlineAgents.filter((x) => x.categoryName === cc.label).length, v: onlineAgents.filter((x) => x.categoryName === cc.label).reduce((s2, x) => s2 + (x.visitCount || 0), 0) })),
         building: agents.filter((x) => x.isBuilding === 1).length,
-        rec: agents.filter((x) => x.isRecommended === 1).length,
+        rec: agents.filter((x) => x.status === 1 && x.isBuilding !== 1 && x.isRecommended === 1).length,
         on: agents.filter((x) => x.status === 1 && x.isBuilding !== 1).length,
-        provs: [...provMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 7),
+        off: agents.filter((x) => x.status !== 1 && x.isBuilding !== 1).length,
+        provs: (() => {
+          const sorted = [...provMap.entries()].sort((x, y) => y[1] - x[1]);
+          if (sorted.length <= 7) return sorted;
+          const rest = sorted.slice(7).reduce((s2, [, v]) => s2 + v, 0);
+          return rest > 0 ? [...sorted.slice(0, 7), ['其他', rest]] : sorted.slice(0, 7);
+        })(),
         local: models.filter((m) => (m.tags || []).includes('本地部署')).length,
         insight: { rows: (iu && iu.rows) || [], total: (iu && iu.total) || 0 },
       });
@@ -301,12 +618,12 @@ function Dashboard({ go }) {
   );
   if (st.err) return <div className="v2-empty">数据加载失败 · <button className="v2-link" onClick={refresh}>重试</button></div>;
   const kpis = [
-    { lb: '智能体', vl: st.agents, cmp: `建设中 ${st.building} · 已上架 ${st.on}`, bar: 'var(--el-primary)', go: 'agents' },
+    { lb: '智能体', vl: st.online, cmp: `已上线口径 · 建设中 ${st.building} · 已下架 ${st.off}`, bar: 'var(--el-primary)', go: 'agents' },
     { lb: '累计访问', vl: st.visits, cmp: `推荐位 ${st.rec} 个`, bar: '#8B5CF6' },
     { lb: '模型', vl: st.models, cmp: `本地部署 ${st.local} 个`, bar: 'var(--p-accent)', go: 'models' },
-    { lb: '分类', vl: st.cats, cmp: '覆盖广场全部标签', bar: 'var(--p-secondary)', go: 'categories' },
-    { lb: '学院锡锡导员', vl: st.byCat.find((x) => x.label === '锡锡导员')?.n ?? 0, cmp: '实时数据查询', bar: 'var(--p-success)', go: 'agents' },
-    { lb: '管理账号', vl: users ?? '—', cmp: '含 CAS 自动注册', bar: '#38BDF8', go: 'users' },
+    { lb: 'MCP 工具', vl: mcpTools, cmp: '锡锡导员 MCP · 全校服务', bar: '#F59E0B' },
+    { lb: 'RAG 知识库', vl: st.kbLibs ?? 10, cmp: '制度库 · 知识检索', bar: 'var(--p-success)', go: 'agents' },
+    { lb: '平台账号', vl: users ?? '—', cmp: '师生 + 管理 · 含 CAS 自动注册', bar: '#38BDF8', go: 'users' },
   ];
   const topMax = st.top[0]?.visitCount || 1;
   const catMax = Math.max(...st.byCat.map((x) => x.n), 1);
@@ -351,7 +668,7 @@ function Dashboard({ go }) {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14, marginTop: 14 }}>
         <div className="v2-card">
           <div className="ct">各分类：数量 × 访问量</div>
           <div className="cs">双指标对比 · 点击前往分类管理</div>
@@ -367,12 +684,12 @@ function Dashboard({ go }) {
         </div>
         <div className="v2-card">
           <div className="ct">运营健康度</div>
-          <div className="cs">上架结构一览</div>
+          <div className="cs">上架结构一览 · 推荐位 {st.rec} 个</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
             {[
               ['已上架', st.on, 'var(--p-success)', '广场可见，师生可直接使用'],
               ['建设中', st.building, '#F59E0B', '广场隐藏，后台可继续编辑'],
-              ['推荐位', st.rec, 'var(--el-primary)', '广场「全部」tab 置顶展示'],
+              ['已下架', st.off, '#94A3B8', '不对外展示，保留归档'],
             ].map(([lb, n, color, desc]) => (
               <div key={lb} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', borderRadius: 12, background: '#F8FAFD', border: '1px solid #EEF2F8' }}>
                 <div style={{ width: 40, height: 40, borderRadius: 11, background: color + '1a', color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, flexShrink: 0 }}>{n}</div>
@@ -421,22 +738,38 @@ function Dashboard({ go }) {
 /* ================= 智能体管理 ================= */
 /* 只透传后端 AgentCreateDTO 认可的字段：列表对象里的 id / agentType / visitCount / categoryKey 等
    未知字段若回传，后端 Jackson 会抛 UnrecognizedProperty → 500。此处统一白名单收口。 */
-const AGENT_DTO_KEYS = ['name', 'icon', 'description', 'detail', 'categoryId', 'externalUrl', 'isRecommended', 'isBuilding', 'sortOrder', 'status', 'tags'];
+const AGENT_DTO_KEYS = ['name', 'icon', 'description', 'detail', 'categoryId', 'externalUrl', 'isRecommended', 'isBuilding', 'sortOrder', 'status', 'tags', 'agentType', 'kbIds', 'suggest'];
 const toAgentPayload = (o) => { const p = {}; AGENT_DTO_KEYS.forEach((k) => { if (o && o[k] !== undefined) p[k] = o[k]; }); return p; };
 function AgentsAdmin({ toast }) {
   const [list, setList] = useState(null);
   const [cats, setCats] = useState([]);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState(null); // {} 新增 / agent 编辑
+  const [page, setPage] = useState(1);
+  const [catF, setCatF] = useState('');
+  const [stF, setStF] = useState('');   // '' 全部 | on 已上架 | building 建设中 | off 已下架
+  const [recF, setRecF] = useState(''); // '' 全部 | 1 推荐 | 0 未推荐
+  const [pvF, setPvF] = useState('');   // '' 全部 | pending 待审核 | private 仅自己 | published 已上架 | rejected 已驳回
+  const [review, setReview] = useState(null); // { a, mode: 'approve' | 'reject' }
+  const PAGE_SIZE = 15;
   const load = () => {
-    agentApi.searchAgents({ size: 100, includeBuilding: 1 }).then((d) => setList(d.records || [])).catch((e) => { setList([]); toast('加载失败：' + e.message); });
-    catApi.listCategories().then(setCats).catch(() => {});
+    const catId = (cats.find((c) => c.label === catF) || {}).id;
+    agentApi.adminSearchAgents({
+      page, size: PAGE_SIZE, includeBuilding: 1, includeDisabled: 1, adminView: 1,
+      keyword: q || undefined, categoryId: catId, status: stF || undefined, recommend: recF || undefined,
+      publishStatus: pvF || undefined,
+    })
+      .then((d) => setList(d || { records: [], total: 0 }))
+      .catch((e) => { setList({ records: [], total: 0 }); toast('加载失败：' + e.message); });
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { catApi.listCategories().then(setCats).catch(() => {}); }, []);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [page, catF, stF, recF, pvF, q, cats]);
   const save = async (data) => {
     try {
       const payload = toAgentPayload(data);
       payload.tags = typeof data.tags === 'string' ? data.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean) : data.tags;
+      if (!payload.agentType) payload.agentType = 'external';
+      if (payload.agentType !== 'native-rag') { delete payload.kbIds; if (payload.agentType === 'external') payload.externalUrl = payload.externalUrl || ''; }
       if (data.id) await agentApi.updateAgent(data.id, payload);
       else await agentApi.createAgent(payload);
       toast(`已保存「${data.name}」`);
@@ -447,8 +780,6 @@ function AgentsAdmin({ toast }) {
     if (!(await confirmDialog({ title: '删除智能体', text: `确认删除「${a.name}」？删除后卡片从广场即时消失，不可恢复。`, okText: '删除', danger: true }))) return;
     try { await agentApi.deleteAgent(a.id); toast('已删除'); load(); } catch (e) { toast('删除失败：' + e.message); }
   };
-  const [catF, setCatF] = useState('');
-  const [stF, setStF] = useState('');
   if (!list) return (
     <>
       <div className="v2-page-head">
@@ -457,90 +788,220 @@ function AgentsAdmin({ toast }) {
       <TableSkeleton rows={7} />
     </>
   );
-  const rows = (list || []).filter((a) => {
-    if (catF && a.categoryName !== catF) return false;
-    if (stF === 'building' && a.isBuilding !== 1) return false;
-    if (stF === 'off' && a.status === 1) return false;
-    if (stF === 'on' && a.status !== 1) return false;
-    if (stF === 'rec' && a.isRecommended !== 1) return false;
-    if (q && !(a.name + a.description + (a.tags || []).join('')).includes(q)) return false;
-    return true;
-  });
-  const building = list.filter((a) => a.isBuilding === 1).length;
+  const rows = list.records || [];
   return (
     <>
       <div className="v2-page-head">
-        <div><div className="v2-ph-title">智能体管理</div><div className="v2-ph-sub">维护广场上的全部智能体 · 共 {list.length} 个（建设中 {building} · 已上架 {list.length - building}）</div></div>
-        <button className="v2-btn" onClick={() => setEdit({ isRecommended: 0, status: 1, sortOrder: 100 })}>＋ 新增智能体</button>
+        <div><div className="v2-ph-title">智能体管理</div><div className="v2-ph-sub">维护广场上的全部智能体 · 共 {list.total ?? rows.length} 个</div></div>
+        <button className="v2-btn" onClick={() => setEdit({ isRecommended: 0, status: 1, sortOrder: 100, agentType: 'external' })}>＋ 新增智能体</button>
       </div>
       <div className="v2-filter-bar">
-        <input className="v2-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索名称 / 描述 / 标签" style={{ width: 230 }} />
-        <select className="v2-select" value={catF} onChange={(e) => setCatF(e.target.value)}>
-          <option value="">全部分类</option>
-          {cats.map((c) => <option key={c.id} value={c.label}>{c.label}</option>)}
-        </select>
-        <select className="v2-select" value={stF} onChange={(e) => setStF(e.target.value)}>
-          <option value="">全部状态</option>
-          <option value="on">已上架</option>
-          <option value="building">建设中</option>
-          <option value="off">已停用</option>
-          <option value="rec">推荐位</option>
-        </select>
-        {(catF || stF || q) && <button className="v2-link" onClick={() => { setCatF(''); setStF(''); setQ(''); }}>清除筛选</button>}
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>本页 {rows.length} / {list.length} 个</span>
+        <input className="v2-search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索名称 / 描述 / 标签 / 分类" style={{ width: 230 }} />
+        <Select value={catF} onChange={(v) => { setCatF(v); setPage(1); }} options={[{ value: '', label: '全部分类' }, ...cats.map((c) => ({ value: c.label, label: c.label }))]} />
+        <Select value={stF} onChange={(v) => { setStF(v); setPage(1); }} options={[{ value: '', label: '全部状态' }, { value: 'on', label: '已上架' }, { value: 'building', label: '建设中' }, { value: 'off', label: '已下架' }]} />
+        <Select value={recF} onChange={(v) => { setRecF(v); setPage(1); }} options={[{ value: '', label: '全部（推荐）' }, { value: '1', label: '仅推荐' }, { value: '0', label: '未推荐' }]} />
+        <Select value={pvF} onChange={(v) => { setPvF(v); setPage(1); }} options={[{ value: '', label: '全部发布状态' }, { value: 'pending', label: '待审核' }, { value: 'published', label: '已上架（自建）' }, { value: 'private', label: '仅创建者可见' }, { value: 'rejected', label: '已驳回' }]} />
+        {(catF || stF || recF || pvF || q) && <button className="v2-link" onClick={() => { setCatF(''); setStF(''); setRecF(''); setPvF(''); setQ(''); setPage(1); }}>清除筛选</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {list.total ?? rows.length} 个</span>
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
-          <thead><tr><th>图标</th><th>名称</th><th>分类</th><th>描述</th><th style={{ textAlign: 'right' }}>访问</th><th>推荐</th><th>建设中</th><th>状态</th><th>操作</th></tr></thead>
+          <thead><tr><th>图标</th><th>名称</th><th>分类</th><th>创建者</th><th>绑定知识库</th><th>发布状态</th><th>描述</th><th style={{ textAlign: 'right' }}>访问</th><th>推荐</th><th>建设中</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
             {rows.map((a) => (
               <tr key={a.id}>
                 <td><span className="v2-ag-ic"><AgentAvatar agent={a} size={30} /></span></td>
                 <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{a.name}{a.isBuilding === 1 && <span className="v2-tag mid" style={{ marginLeft: 6 }}>建设中</span>}</td>
                 <td><span className="v2-tag blue">{a.categoryName}</span></td>
-                <td style={{ whiteSpace: 'normal', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis' }} title={a.description || ''}>{a.description}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{a.ownerUserId != null ? <span>{a.ownerName || ('用户#' + a.ownerUserId)}<span className="v2-tag mid" style={{ marginLeft: 4 }}>用户自建</span></span> : <span style={{ color: 'var(--p-t4)' }}>官方</span>}</td>
+                <td style={{ whiteSpace: 'normal', maxWidth: 180 }}>{(a.kbNames && a.kbNames.length) ? a.kbNames.map((n, i) => <span key={i} className="v2-tag mid" style={{ margin: '2px 4px 2px 0', display: 'inline-block' }}>{n}</span>) : <span style={{ color: 'var(--p-t4)' }}>—</span>}</td>
+                <td>{a.ownerUserId == null ? <span style={{ color: 'var(--p-t4)' }}>官方</span> : (() => { const ps = a.publishStatus || 'published'; const map = { private: ['mid', '仅自己'], pending: ['mid', '待审核'], published: ['ok', '已上架'], rejected: ['red', '已驳回'] }; const [cls, lb] = map[ps] || ['mid', ps]; return <span className={`v2-tag ${cls}`}>{lb}</span>; })()}</td>
+                <td style={{ whiteSpace: 'normal', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }} title={a.description || ''}>{a.description}</td>
                 <td className="num" style={{ textAlign: 'right' }}>{(a.visitCount || 0).toLocaleString()}</td>
                 <td><Switch on={a.isRecommended === 1} onChange={async (v) => { try { await agentApi.updateAgent(a.id, { ...toAgentPayload(a), isRecommended: v ? 1 : 0 }); load(); } catch (e) { toast('失败：' + e.message); } }} /></td>
                 <td><Switch on={a.isBuilding === 1} title="建设中：广场不展示" onChange={async (v) => { try { await agentApi.updateAgent(a.id, { ...toAgentPayload(a), isBuilding: v ? 1 : 0 }); toast(v ? `「${a.name}」已标记为建设中，广场不再展示` : `「${a.name}」已上架广场`); load(); } catch (e) { toast('失败：' + e.message); } }} /></td>
                 <td><span className={`v2-tag ${a.status === 1 ? 'ok' : 'off'}`}>{a.status === 1 ? '启用' : '停用'}</span></td>
-                <td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {a.ownerUserId != null && a.publishStatus === 'pending' && (
+                    <>
+                      <button className="v2-link" onClick={() => setReview({ a, mode: 'approve' })}>通过</button>
+                      <button className="v2-link danger" onClick={() => setReview({ a, mode: 'reject' })}>驳回</button>
+                    </>
+                  )}
                   <button className="v2-link" onClick={() => setEdit(a)}>编辑</button>
                   <button className="v2-link danger" onClick={() => del(a)}>删除</button>
                 </td>
               </tr>
             ))}
             {!rows.length && (
-              <tr><td colSpan={9} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>
+              <tr><td colSpan={12} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                   <Icon name="spark" size={36} style={{ color: '#C9D6E8' }} />
-                  <div style={{ fontSize: 13 }}>没有匹配的智能体{(q || catF || stF) ? '，试试调整筛选条件' : ''}</div>
+                  <div style={{ fontSize: 13 }}>没有匹配的智能体{(q || catF || stF || recF || pvF) ? '，试试调整筛选条件' : ''}</div>
                 </div>
               </td></tr>
             )}
           </tbody>
         </table>
-        <div className="v2-tbl-foot"><span>共 {rows.length} 个智能体{list.length !== rows.length ? `（筛选自 ${list.length}）` : ''}</span></div>
+        <div className="v2-tbl-foot"><span>共 {list.total ?? rows.length} 个智能体</span><Pager page={page} total={list.total ?? rows.length} size={PAGE_SIZE} onPage={setPage} /></div>
       </div>
       <div className="v2-notice warn" style={{ marginTop: 14 }}>
         <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span>
         <span>临时下线智能体优先使用「停用」而非「删除」——停用可随时恢复，配置完整保留。删除后卡片从广场即时消失，不可恢复。</span>
       </div>
       {edit && <AgentModal agent={edit} cats={cats} onClose={() => setEdit(null)} onSave={save} />}
+      {review && <ReviewModal agent={review.a} cats={cats} mode={review.mode} toast={toast} onClose={() => setReview(null)} onDone={() => { setReview(null); load(); }} />}
     </>
   );
 }
 
+function ReviewModal({ agent, cats, mode, onClose, onDone, toast }) {
+  const [note, setNote] = useState('');
+  const [catId, setCatId] = useState(agent.categoryId || (cats[0] && cats[0].id) || '');
+  const approve = mode === 'approve';
+  const reqCollegeScope = agent.submitScopeType === 'college';
+  const [scopeType, setScopeType] = useState(reqCollegeScope ? 'college' : 'all');
+  const applicantCollegeName = agent.submitScopeCollegeName || agent.ownerCollegeName || '';
+  const canNarrowCollege = !!(agent.ownerCollegeId || agent.ownerCollegeName);
+  const scopeOptions = reqCollegeScope
+    ? [{ value: 'college', label: `仅本学院${applicantCollegeName ? `（${applicantCollegeName}）` : ''}` }]
+    : [
+        { value: 'all', label: '全校公开' },
+        ...(canNarrowCollege ? [{ value: 'college', label: `仅本学院${agent.ownerCollegeName ? `（${agent.ownerCollegeName}）` : ''}` }] : []),
+      ];
+  const finalScopeLabel = scopeType === 'college'
+    ? `仅本学院${applicantCollegeName ? `（${applicantCollegeName}）` : ''}`
+    : '全校公开';
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!approve && !note.trim()) { toast('驳回必须填写原因'); return; }
+    setBusy(true);
+    try {
+      await agentApi.reviewAgent(agent.id, { approve, note: note.trim() || undefined, categoryId: approve ? (Number(catId) || undefined) : undefined, scopeType: approve ? scopeType : undefined });
+      toast(approve ? `已通过「${agent.name}」，已上架广场（${finalScopeLabel}）` : `已驳回「${agent.name}」`);
+      onDone();
+    } catch (e) { toast('操作失败：' + e.message); setBusy(false); }
+  };
+  return (
+    <Modal title={(approve ? '通过审核' : '驳回申请') + ' · ' + agent.name} onClose={onClose}
+      footer={<>
+        <button className="v2-btn ghost" onClick={onClose}>取消</button>
+        <button className={`v2-btn${approve ? '' : ' danger'}`} disabled={busy} onClick={submit}>{approve ? '确认通过并上架' : '确认驳回'}</button>
+      </>}>
+      <div className="review-apply">
+        <div className="ra-h">上架申请信息（创建者填写）</div>
+        <div className="ra-row"><span className="ra-k">上架说明</span><div className="ra-v">{agent.submitReason || '（未填写）'}</div></div>
+        <div className="ra-row"><span className="ra-k">适用对象与场景</span><div className="ra-v">{agent.submitAudience || '（未填写）'}</div></div>
+        <div className="ra-row"><span className="ra-k">申请分类</span><div className="ra-v">{agent.categoryName ? <span className="v2-tag blue">{agent.categoryName}</span> : <span style={{ color: 'var(--p-t4)' }}>（未选择）</span>}</div></div>
+        <div className="ra-row"><span className="ra-k">申请开放范围</span><div className="ra-v">{reqCollegeScope ? <span className="v2-tag mid">仅本学院{agent.submitScopeCollegeName ? `（${agent.submitScopeCollegeName}）` : ''}</span> : <span className="v2-tag blue">全校公开</span>}</div></div>
+        <div className="ra-row"><span className="ra-k">公开内容承诺</span><div className="ra-v">{agent.submitCommit === 1 ? <span className="v2-tag ok">已确认不含敏感/隐私信息，知悉通过后开放范围内用户可检索绑定知识库</span> : <span className="v2-tag off">未确认</span>}</div></div>
+      </div>
+      <div className="v2-notice" style={{ marginBottom: 12 }}>
+        <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+        <span>{approve
+          ? (scopeType === 'college'
+              ? `通过后该智能体仅面向${applicantCollegeName || '创建者所在学院'}开放：同学院登录用户可见可用，并可检索其绑定的知识库内容；请确认这些知识库适合在该范围内公开。`
+              : '通过后该智能体将上架广场，所有登录用户可见可用，并可检索其绑定的知识库内容；请确认这些知识库适合公开。')
+          : '驳回后创建者会看到驳回原因，可修改后重新提交。'}</span>
+      </div>
+      {approve && (agent.kbNames || []).length > 0 && (
+        <div className="v2-notice warn" style={{ marginBottom: 12 }}>
+          <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warn" size={15} /></span>
+          <span>绑定知识库：{agent.kbNames.join('、')}。通过后这些内容将随智能体对{scopeType === 'college' ? '同学院登录用户' : '登录用户'}开放检索。</span>
+        </div>
+      )}
+      {approve && (
+        <div className="v2-fm-row">
+          <span className="v2-fm-label req">开放范围</span>
+          <div className="v2-fm-body">
+            <Select value={scopeType} onChange={setScopeType} options={scopeOptions} style={{ width: '100%' }} />
+            <div className="v2-fm-hint">
+              {reqCollegeScope
+                ? '申请人仅申请「仅本学院」开放，审批不能扩大为全校公开'
+                : (canNarrowCollege
+                    ? `可保持全校公开，或缩小为仅创建者所在学院（${agent.ownerCollegeName || '本学院'}）开放`
+                    : '创建者未归属学院，只能按全校公开上架')}
+              {approve && ` · 当前审批结果：${finalScopeLabel}`}
+            </div>
+          </div>
+        </div>
+      )}
+      {approve && (
+        <div className="v2-fm-row">
+          <span className="v2-fm-label req">分类</span>
+          <div className="v2-fm-body">
+            <Select value={catId} onChange={(v) => setCatId(Number(v))} options={cats.map((c) => ({ value: c.id, label: c.label }))} style={{ width: '100%' }} />
+            <div className="v2-fm-hint">默认采用申请人选择的分类，可在此调整确认</div>
+          </div>
+        </div>
+      )}
+      <div className="v2-fm-row">
+        <span className={`v2-fm-label${approve ? '' : ' req'}`}>{approve ? '意见' : '驳回原因'}</span>
+        <div className="v2-fm-body">
+          <textarea className="v2-fm-i" rows={3} style={{ width: '100%' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={approve ? '选填，给创建者的说明' : '必填，说明驳回原因与修改建议'} />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function AgentModal({ agent, cats, onClose, onSave }) {
-  const [f, setF] = useState({ ...agent, tags: Array.isArray(agent.tags) ? agent.tags.join(',') : (agent.tags || '') });
+  const [f, setF] = useState({ ...agent, agentType: agent.agentType || 'external', tags: Array.isArray(agent.tags) ? agent.tags.join(',') : (agent.tags || '') });
+  const [kbs, setKbs] = useState([]);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const cat = cats.find((c) => c.label === agent.categoryName) || cats[0];
   useEffect(() => { if (!f.categoryId && cat) set('categoryId', cat.id); }, [cat]);
+  const sysType = (f.agentType || '').startsWith('native-') && f.agentType !== 'native-rag';
+  const isRag = f.agentType === 'native-rag';
+  useEffect(() => {
+    if (!isRag) return;
+    agentApi.getKbOptionsAdmin().then((d) => setKbs(Array.isArray(d) ? d : [])).catch(() => setKbs([]));
+  }, [isRag]);
+  const selIds = String(f.kbIds || '').split(',').map((x) => Number(x)).filter((x) => x > 0);
+  const toggleKb = (id) => {
+    const next = selIds.includes(id) ? selIds.filter((x) => x !== id) : [...selIds, id];
+    set('kbIds', next.join(','));
+  };
   return (
     <Modal title={agent.id ? '编辑智能体' : '新增智能体'} onClose={onClose}
       footer={<>
         <button className="v2-btn ghost" onClick={onClose}>取消</button>
         <button className="v2-btn" onClick={() => onSave(f)}>保存</button>
       </>}>
+      <div className="v2-fm-row">
+        <span className="v2-fm-label req">类型</span>
+        <div className="v2-fm-body">
+          {sysType ? (
+            <div style={{ padding: '7px 0' }}>
+              <span className="v2-tag blue">{f.agentType}</span>
+              <span className="v2-fm-hint" style={{ display: 'inline-block', marginLeft: 8 }}>系统内置类型，保持不变</span>
+            </div>
+          ) : (
+            <>
+              <Select value={f.agentType || 'external'} onChange={(v) => set('agentType', v)} style={{ width: '100%' }}
+                options={[{ value: 'external', label: '外部链接（点击跳转 externalUrl）' }, { value: 'native-rag', label: '知识库问答（native-rag，复用知识库检索与 [n] 引用）' }]} />
+              <div className="v2-fm-hint">外部链接适合跳转已有系统；知识库问答需绑定「公开且已审核」的知识库</div>
+            </>
+          )}
+        </div>
+      </div>
+      {isRag && (
+        <div className="v2-fm-row">
+          <span className="v2-fm-label req">绑定知识库</span>
+          <div className="v2-fm-body">
+            <div className="ma-kb-list" style={{ maxHeight: 160, overflow: 'auto', border: '1px solid var(--line, #e5e9f0)', borderRadius: 8 }}>
+              {kbs.filter((k) => k.visibility === 'public' && k.status === 'ok').map((k) => (
+                <div key={k.id} className={`ma-kb-row${selIds.includes(k.id) ? ' on' : ''}`} onClick={() => toggleKb(k.id)}>
+                  <span className="ma-kb-main"><span className="ma-kb-name">{k.name}</span><span className="ma-kb-sub">公开 · 已审核</span></span>
+                  <span className="ma-kb-count">{k.fileCount ?? 0} 文件</span>
+                </div>
+              ))}
+              {!kbs.filter((k) => k.visibility === 'public' && k.status === 'ok').length && <div className="ma-kb-empty">暂无可绑定的公开已审核知识库</div>}
+            </div>
+            <div className="v2-fm-hint">仅「公开且已审核」的知识库可绑定到广场智能体 · 已选 {selIds.length} 个</div>
+          </div>
+        </div>
+      )}
       {[
         ['名称', 'name', '智能体显示名称，建议带学院/业务前缀', true],
         ['描述', 'description', '一句话简介，显示在广场卡片上'],
@@ -563,15 +1024,21 @@ function AgentModal({ agent, cats, onClose, onSave }) {
       <div className="v2-fm-row">
         <span className="v2-fm-label">分类</span>
         <div className="v2-fm-body">
-          <select className="v2-fm-i" value={f.categoryId || ''} onChange={(e) => set('categoryId', Number(e.target.value))}>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
+          <Select value={f.categoryId || ''} onChange={(v) => set('categoryId', Number(v))} options={cats.map((c) => ({ value: c.id, label: c.label }))} style={{ width: '100%' }} />
         </div>
       </div>
+      {!isRag && (
+        <div className="v2-fm-row">
+          <span className="v2-fm-label">外部链接</span>
+          <div className="v2-fm-body">
+            <input className="v2-fm-i" value={f.externalUrl || ''} onChange={(e) => set('externalUrl', e.target.value)} placeholder="填写后点击卡片将跳转外部链接" />
+          </div>
+        </div>
+      )}
       <div className="v2-fm-row">
-        <span className="v2-fm-label">外部链接</span>
+        <span className="v2-fm-label">推荐问题</span>
         <div className="v2-fm-body">
-          <input className="v2-fm-i" value={f.externalUrl || ''} onChange={(e) => set('externalUrl', e.target.value)} placeholder="填写后点击卡片将跳转外部链接" />
+          <input className="v2-fm-i" value={f.suggest || ''} onChange={(e) => set('suggest', e.target.value)} placeholder="多个推荐问题用 | 分隔，展示在对话页" />
         </div>
       </div>
       <div className="v2-fm-row">
@@ -601,6 +1068,8 @@ function AgentModal({ agent, cats, onClose, onSave }) {
 function CatsAdmin({ toast }) {
   const [list, setList] = useState(null);
   const [edit, setEdit] = useState(null);
+  const [q, setQ] = useState('');
+  const [stF, setStF] = useState('');
   const load = () => catApi.listCategories().then((d) => setList(Array.isArray(d) ? d : d?.records || [])).catch((e) => { setList([]); toast('加载失败：' + e.message); });
   useEffect(() => { load(); }, []);
   const save = async (data) => {
@@ -620,17 +1089,30 @@ function CatsAdmin({ toast }) {
       <TableSkeleton rows={5} />
     </>
   );
+  const kw = q.trim().toLowerCase();
+  const filtered = list.filter((c) => {
+    if (stF === 'on' && c.status !== 1) return false;
+    if (stF === 'off' && c.status === 1) return false;
+    if (kw && !((c.label || '') + (c.categoryKey || '') + (c.description || '')).toLowerCase().includes(kw)) return false;
+    return true;
+  });
   return (
     <>
       <div className="v2-page-head">
-        <div><div className="v2-ph-title">分类管理</div><div className="v2-ph-sub">维护广场的分类标签 · 当前 {list.length} 个分类</div></div>
+        <div><div className="v2-ph-title">分类管理</div><div className="v2-ph-sub">维护广场的分类标签 · 共 {filtered.length} 个分类</div></div>
         <button className="v2-btn" onClick={() => setEdit({ status: 1, sortOrder: 100 })}>＋ 新增分类</button>
+      </div>
+      <div className="v2-filter-bar">
+        <input className="v2-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索名称 / Key / 描述" style={{ width: 230 }} />
+        <Select value={stF} onChange={setStF} options={[{ value: '', label: '全部状态' }, { value: 'on', label: '已启用' }, { value: 'off', label: '已停用' }]} />
+        {(q || stF) && <button className="v2-link" onClick={() => { setQ(''); setStF(''); }}>清除筛选</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {filtered.length} 个</span>
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
           <thead><tr><th>分类名称</th><th>Key</th><th>描述</th><th style={{ textAlign: 'right' }}>排序</th><th>启用</th><th>操作</th></tr></thead>
           <tbody>
-            {list.map((c) => (
+            {filtered.map((c) => (
               <tr key={c.id}>
                 <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{c.label}</td>
                 <td style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }}>{c.categoryKey}</td>
@@ -645,7 +1127,7 @@ function CatsAdmin({ toast }) {
             ))}
           </tbody>
         </table>
-        <div className="v2-tbl-foot"><span>共 {list.length} 个分类</span></div>
+        <div className="v2-tbl-foot"><span>共 {filtered.length} 个分类</span></div>
       </div>
       {edit && (
         <Modal title={edit.id ? '编辑分类' : '新增分类'} onClose={() => setEdit(null)}
@@ -675,20 +1157,145 @@ function CatsAdmin({ toast }) {
 }
 
 /* ================= 模型管理 ================= */
+/* ================= 价格雷达维护 ================= */
+/* 价格库实时读写：前台 #/models/radar 读同一库；每日 02:10 自动快照累积趋势 */
+function LlmPriceAdmin({ toast }) {
+  const [list, setList] = useState(null);
+  const [snaps, setSnaps] = useState([]);
+  const [edit, setEdit] = useState(null);
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const PAGE_SIZE = 20;
+  const ah = (json) => { const h = { Authorization: 'Bearer ' + (localStorage.getItem('admin_token') || '') }; if (json) h['Content-Type'] = 'application/json'; return h; };
+  const load = () => {
+    const p = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+    if (q) p.set('keyword', q);
+    fetch(`${API_BASE}/llm-price/admin/models?${p}`, { headers: ah() }).then((r) => r.json())
+      .then((j) => setList(j.data || { records: [], total: 0 }))
+      .catch(() => { setList({ records: [], total: 0 }); toast('加载失败'); });
+  };
+  const loadSnaps = () => fetch(`${API_BASE}/llm-price/admin/snapshots`, { headers: ah() }).then((r) => r.json()).then((j) => setSnaps(j.data || [])).catch(() => {});
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [page, q]);
+  useEffect(() => { loadSnaps(); }, []);
+  const save = async () => {
+    const d = edit;
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    if (d.input === '' || d.output === '' || isNaN(Number(d.input)) || isNaN(Number(d.output))) { toast('输入价 / 输出价需为数字'); return; }
+    try {
+      const r = await fetch(`${API_BASE}/llm-price/admin/models/${d.id}`, { method: 'PUT', headers: ah(true), body: JSON.stringify({ name: d.name, vendor: d.vendor, context: d.context, input: num(d.input), output: num(d.output), cacheInput: num(d.cacheInput), scenarios: d.scenarios, bestFor: d.bestFor, note: d.note }) });
+      const j = await r.json();
+      if (j.code !== 200) throw new Error(j.message || '保存失败');
+      toast(`已保存「${d.name}」· 前台实时生效`); setEdit(null); load();
+    } catch (e) { toast('保存失败：' + e.message); }
+  };
+  const doSnap = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch(`${API_BASE}/llm-price/admin/snapshot`, { method: 'POST', headers: ah() });
+      const j = await r.json();
+      if (j.code !== 200) throw new Error(j.message || '快照失败');
+      toast(j.data.inserted > 0 ? `今日快照已写入 ${j.data.inserted} 条` : '今日快照已存在（同日幂等）');
+      setSnaps(j.data.snapshots || []);
+    } catch (e) { toast('快照失败：' + e.message); }
+    setBusy(false);
+  };
+  const rows = (list && list.records) || [];
+  const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' };
+  return (
+    <>
+      <div className="v2-page-head">
+        <div><div className="v2-ph-title">价格雷达</div><div className="v2-ph-sub">维护「模型服务 · 价格雷达」价格库 · 改动前台实时生效 · 每日 02:10 自动快照累积趋势</div></div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <input className="v2-fm-i" style={{ width: 220, flex: '0 0 auto', minWidth: 0 }} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索模型 / 厂商…" />
+          <button className="v2-btn" disabled={busy} onClick={doSnap}>{busy ? '快照中…' : '生成今日快照'}</button>
+        </div>
+      </div>
+      <div className="v2-card" style={{ padding: '12px 16px', marginBottom: 14 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--p-t2)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontWeight: 600 }}>快照历史</span>
+          {snaps.length === 0 ? <span style={{ color: 'var(--p-t4)' }}>暂无快照</span> : snaps.map((s) => <span key={s.date} className="v2-tag" style={{ background: 'var(--p-fill)', color: 'var(--p-t2)' }}>{s.date} · {s.count} 条</span>)}
+        </div>
+      </div>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table">
+          <thead><tr><th>模型</th><th>厂商</th><th>上下文</th><th>输入价</th><th>输出价</th><th>缓存命中价</th><th>更新时间</th><th style={{ width: 70 }}>操作</th></tr></thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.id}>
+                <td style={{ fontWeight: 600 }}>{m.name}</td>
+                <td>{m.vendor}</td>
+                <td>{m.context || '—'}</td>
+                <td style={mono}>{Number(m.input).toFixed(2)}</td>
+                <td style={mono}>{Number(m.output).toFixed(2)}</td>
+                <td style={mono}>{m.cacheInput == null ? '—' : Number(m.cacheInput).toFixed(2)}</td>
+                <td style={{ color: 'var(--p-t3)' }}>{String(m.updatedAt || '').replace('T', ' ').slice(0, 16)}</td>
+                <td><button className="v2-link" onClick={() => setEdit({ ...m, input: String(m.input), output: String(m.output), cacheInput: m.cacheInput == null ? '' : String(m.cacheInput) })}>编辑</button></td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--p-t4)', padding: 24 }}>暂无价格条目</td></tr>}
+          </tbody>
+        </table>
+        <div className="v2-tbl-foot"><span>共 {(list && list.total) || 0} 条价格 · 单位：元/百万 tokens</span><Pager page={page} total={(list && list.total) || 0} size={PAGE_SIZE} onPage={setPage} /></div>
+      </div>
+      {edit && (
+        <Modal title={`编辑价格 · ${edit.name}`} onClose={() => setEdit(null)}
+          footer={<><button className="v2-btn ghost" onClick={() => setEdit(null)}>取消</button><button className="v2-btn" onClick={save}>保存</button></>}>
+          {[
+            ['模型名称', 'name', ''],
+            ['厂商', 'vendor', ''],
+            ['上下文', 'context', '如 128K'],
+            ['输入价(元/百万)', 'input', '如 0.15'],
+            ['输出价(元/百万)', 'output', '如 1.50'],
+            ['缓存命中价', 'cacheInput', '无则留空'],
+            ['场景(逗号分隔)', 'scenarios', '如 通用问答,低价'],
+            ['擅长说明', 'bestFor', ''],
+            ['价格备注', 'note', '如 空闲价；高峰 2/8'],
+          ].map(([lb, k, hint]) => (
+            <div className="v2-fm-row" key={k}>
+              <span className="v2-fm-label">{lb}</span>
+              <div className="v2-fm-body"><input className="v2-fm-i" value={edit[k] == null ? '' : edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} placeholder={hint} /></div>
+            </div>
+          ))}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function ModelsAdmin({ toast }) {
   const [list, setList] = useState(null);
   const [edit, setEdit] = useState(null);
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [provF, setProvF] = useState('');
+  const [typeF, setTypeF] = useState('');
+  const [catF, setCatF] = useState('');
+  const [provOptions, setProvOptions] = useState([]);
+  const [dictTypes, setDictTypes] = useState([]);
+  const PAGE_SIZE = 20;
   const load = () => {
-    Promise.all([
-      fetch(`${API_BASE}/models?category=general&size=200`).then((r) => r.json()),
-      fetch(`${API_BASE}/models?category=vertical&size=200`).then((r) => r.json()),
-    ]).then(([g, v]) => setList([...(g.data?.records || []), ...(v.data?.records || [])]))
-      .catch(() => { setList([]); toast('加载失败'); });
+    const p = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+    if (q) p.set('keyword', q);
+    if (provF) p.set('provider', provF);
+    if (typeF) p.set('type', typeF);
+    if (catF) p.set('category', catF);
+    fetch(`${API_BASE}/models?${p.toString()}`).then((r) => r.json())
+      .then((j) => setList(j.data || { records: [], total: 0 }))
+      .catch(() => { setList({ records: [], total: 0 }); toast('加载失败'); });
   };
-  useEffect(() => { load(); }, []);
-  /* 类型下拉选项：页面上已出现的类型 + 常用标准类型（与列表一致，避免手填口径不一） */
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [page, q, provF, typeF, catF]);
+  // 下拉选项字典：单独取一次全量（不分页展示），保证筛选项覆盖全部模型
+  useEffect(() => {
+    fetch(`${API_BASE}/models?page=1&size=300`).then((r) => r.json()).then((j) => {
+      const recs = j.data?.records || [];
+      setProvOptions([...new Set(recs.map((m) => m.provider).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh')));
+      setDictTypes([...new Set(recs.map((m) => m.type).filter(Boolean))]);
+    }).catch(() => {});
+  }, []);
+  /* 类型下拉选项：字典类型 + 常用标准类型（与列表一致，避免手填口径不一） */
   const STD_TYPES = ['文本生成', '推理', '通用推理', '嵌入', 'Reranker', '多模态理解', '图片理解', '图片生成', '语音识别', '语音生成', '内容提取'];
-  const typeOptions = [...new Set([...(list || []).map((m) => m.type).filter(Boolean), ...(edit && edit.type ? [edit.type] : []), ...STD_TYPES])];
+  const typeOptions = [...new Set([...dictTypes, ...(edit && edit.type ? [edit.type] : []), ...STD_TYPES])];
   const save = async (data) => {
     try {
       if (data.id) await modelApi.updateModel(data.id, data);
@@ -706,17 +1313,26 @@ function ModelsAdmin({ toast }) {
       <TableSkeleton rows={6} />
     </>
   );
+  const pageRows = list.records || [];
   return (
     <>
       <div className="v2-page-head">
-        <div><div className="v2-ph-title">模型管理</div><div className="v2-ph-sub">维护「模型服务」页向师生展示的模型条目 · 当前共 {list.length} 个</div></div>
+        <div><div className="v2-ph-title">模型管理</div><div className="v2-ph-sub">维护「模型服务」页向师生展示的模型条目 · 共 {list.total ?? pageRows.length} 个</div></div>
         <button className="v2-btn" onClick={() => setEdit({ category: 'general' })}>＋ 新增模型</button>
+      </div>
+      <div className="v2-filter-bar">
+        <input className="v2-search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索名称 / 供应商 / 类型 / 描述" style={{ width: 240 }} />
+        <Select value={provF} onChange={(v) => { setProvF(v); setPage(1); }} options={[{ value: '', label: '全部供应商' }, ...provOptions.map((p) => ({ value: p, label: p }))]} />
+        <Select value={typeF} onChange={(v) => { setTypeF(v); setPage(1); }} options={[{ value: '', label: '全部类型' }, ...typeOptions.map((t) => ({ value: t, label: t }))]} />
+        <Select value={catF} onChange={(v) => { setCatF(v); setPage(1); }} options={[{ value: '', label: '全部类别' }, { value: 'general', label: '通用模型' }, { value: 'vertical', label: '垂类模型' }]} />
+        {(q || provF || typeF || catF) && <button className="v2-link" onClick={() => { setQ(''); setProvF(''); setTypeF(''); setCatF(''); setPage(1); }}>清除筛选</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {list.total ?? pageRows.length} 个</span>
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
           <thead><tr><th>模型名称</th><th>供应商</th><th>类型</th><th>描述</th><th>分类</th><th style={{ width: 70 }}>建设中</th><th>操作</th></tr></thead>
           <tbody>
-            {list.map((m) => (
+            {pageRows.map((m) => (
               <tr key={m.id}>
                 <td style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12, color: 'var(--aink)', fontWeight: 500 }}>{m.name}{(m.tags || []).includes('建设中') && <span className="v2-tag mid" style={{ marginLeft: 6 }}>建设中</span>}</td>
                 <td>{m.provider}</td>
@@ -732,7 +1348,7 @@ function ModelsAdmin({ toast }) {
             ))}
           </tbody>
         </table>
-        <div className="v2-tbl-foot"><span>共 {list.length} 个模型 · 实际调用配置在『系统设置 → 大模型配置』</span></div>
+        <div className="v2-tbl-foot"><span>共 {list.total ?? pageRows.length} 个模型 · 实际调用配置在『系统设置 → 大模型配置』</span><Pager page={page} total={list.total ?? pageRows.length} size={PAGE_SIZE} onPage={setPage} /></div>
       </div>
       {edit && (
         <Modal title={edit.id ? '编辑模型' : '新增模型'} onClose={() => setEdit(null)}
@@ -743,14 +1359,12 @@ function ModelsAdmin({ toast }) {
             ['类型', 'type', '如 文本生成 / 推理 / 嵌入'],
             ['描述', 'description', '对外展示的说明'],
             ['标签(逗号分隔)', 'tags', '如 云端模型,本地部署,默认'],
+            ['体验地址', 'tryoutUrl', '如 http://10.50.76.8:8080/qa · 填写后前台点击卡片直接跳转，留空则显示 API 说明'],
           ].map(([lb, k, hint, req]) => (
             <div className="v2-fm-row" key={k}>
               <span className={`v2-fm-label${req ? ' req' : ''}`}>{lb}</span>
               <div className="v2-fm-body">{k === 'type' ? (
-                <select className="v2-fm-i" value={edit.type || ''} onChange={(e) => setEdit({ ...edit, type: e.target.value })}>
-                  <option value="">请选择类型</option>
-                  {typeOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                <Select value={edit.type || ''} onChange={(v) => setEdit({ ...edit, type: v })} options={[{ value: '', label: '请选择类型' }, ...typeOptions.map((o) => ({ value: o, label: o }))]} style={{ width: '100%' }} />
               ) : (
                 <input className="v2-fm-i" value={typeof edit[k] === 'string' ? edit[k] : (Array.isArray(edit[k]) ? edit[k].join(',') : '')} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} placeholder={hint} />
               )}</div>
@@ -766,10 +1380,7 @@ function ModelsAdmin({ toast }) {
           <div className="v2-fm-row">
             <span className="v2-fm-label">分类</span>
             <div className="v2-fm-body">
-              <select className="v2-fm-i" value={edit.category || 'general'} onChange={(e) => setEdit({ ...edit, category: e.target.value })}>
-                <option value="general">通用</option>
-                <option value="vertical">垂类</option>
-              </select>
+              <Select value={edit.category || 'general'} onChange={(v) => setEdit({ ...edit, category: v })} options={[{ value: 'general', label: '通用' }, { value: 'vertical', label: '垂类' }]} style={{ width: '100%' }} />
             </div>
           </div>
         </Modal>
@@ -790,6 +1401,8 @@ const PERM_LABELS = {
   'insight.export': '名单导出（Excel/CSV）',
   'teacher.form': '智能填报',
   'kb.use': '知识库中心',
+  'kb.manage': '知识库管理（共享库）',
+  'agent.create': '创建智能体（我的智能体）',
   'dev.entry': '智能体开发平台',
   'admin.dashboard': '使用统计（本院）',
   'admin.agent': '智能体管理',
@@ -798,20 +1411,49 @@ const PERM_LABELS = {
   'admin.config': '系统配置',
   'admin.file': '文件管理',
   'admin.log': '操作日志',
+  'admin.industry': '行业资讯管理',
+  'admin.xixi': '锡锡导员管理',
+  'data.view': 'AI数据工场·查看',
+  'data.manage': 'AI数据工场·管理',
 };
 const PERM_GROUPS = [
   { h: '数据查询', keys: ['chat.college', 'chat.all'] },
   { h: 'AI场景分析', keys: ['insight.funding', 'insight.safety', 'insight.academic', 'insight.mental', 'insight.export'] },
-  { h: '工作台', keys: ['teacher.form', 'kb.use', 'dev.entry'] },
+  { h: '工作台', keys: ['teacher.form', 'kb.use', 'agent.create', 'dev.entry'] },
+];
+const EXTRA_PERMS = [
+  { key: 'data.view', label: 'AI数据工场·查看', desc: '查看数据集与版本（只读）' },
+  { key: 'data.manage', label: 'AI数据工场·管理', desc: '接入/清洗/标注/导出与删除数据集' },
+  { key: 'admin.dashboard', label: '后台·仪表盘', desc: '运营仪表盘、意见反馈、用量统计' },
+  { key: 'admin.agent', label: '后台·智能体管理', desc: '智能体 / 分类 / 回收站' },
+  { key: 'admin.model', label: '后台·模型服务', desc: '模型管理、价格雷达、大模型配置' },
+  { key: 'admin.user', label: '后台·用户与权限', desc: '用户管理、角色权限、前台功能管理、企微仿真' },
+  { key: 'admin.config', label: '后台·系统配置', desc: '基础配置、数据抓取、服务健康、算力、敏感词' },
+  { key: 'admin.file', label: '后台·文件与客户端', desc: '文件管理、客户端安装包管理' },
+  { key: 'admin.log', label: '后台·日志与对话', desc: '操作日志、登录日志、对话管理' },
+  { key: 'admin.industry', label: '后台·行业资讯', desc: '行业资讯源 / 领域 / 内容管理' },
+  { key: 'admin.xixi', label: '后台·锡锡导员', desc: '锡锡导员管理与票据' },
 ];
 
 function UsersAdmin({ toast }) {
   const [list, setList] = useState(null);
   const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [roleF, setRoleF] = useState('');
+  const [colF, setColF] = useState('');
+  const [stF, setStF] = useState('');
   const [colleges, setColleges] = useState([]);
   const [edit, setEdit] = useState(null); // {u, role, collegeId, perms:{}}
-  const load = () => userApi.listUsers({ page, size: 20 }).then((d) => setList(d)).catch((e) => { setList({ records: [] }); toast('加载失败：' + e.message); });
-  useEffect(() => { load(); }, [page]);
+  const [impOpen, setImpOpen] = useState(false);
+  const PAGE_SIZE = 20;
+  const load = () => userApi.listUsers({
+    page, size: PAGE_SIZE,
+    keyword: q || undefined,
+    role: roleF || undefined,
+    college: colF === '__none__' ? 'none' : (colF || undefined),
+    status: stF === '' ? undefined : (stF === 'on' ? 1 : 0),
+  }).then((d) => setList(d || { records: [], total: 0 })).catch((e) => { setList({ records: [], total: 0 }); toast('加载失败：' + e.message); });
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [page, q, roleF, colF, stF]);
   useEffect(() => {
     fetch(`${API_BASE}/colleges`).then((r) => r.json()).then((j) => setColleges(j.data || [])).catch(() => {});
   }, []);
@@ -824,33 +1466,67 @@ function UsersAdmin({ toast }) {
     try { await userApi.resetPassword(u.id, pwd); toast(`已重置，新初始密码：${pwd}（请通知用户）`); } catch (e) { toast('失败：' + e.message); }
   };
   const openEdit = (u) => {
-    setEdit({ u, role: u.role || 'user', collegeId: u.collegeId ?? '', devEntry: undefined });
-    // 加载该用户当前权限（dev.entry 状态驱动开关；游客/失败按 false 处理不阻塞弹窗）
+    const emptyExtra = {};
+    EXTRA_PERMS.forEach((p) => { emptyExtra[p.key] = false; });
+    setEdit({ u, role: u.role || 'user', collegeId: u.collegeId ?? '', devEntry: undefined, kbManage: undefined, kbUse: undefined, agentCreate: undefined, extra: { ...emptyExtra }, extraInitial: { ...emptyExtra } });
+    // 加载该用户当前权限（权限开关状态驱动；游客/失败按 false 处理不阻塞弹窗）
     userApi.getUserPerms(u.id)
       .then((perms) => {
-        const on = Array.isArray(perms) && perms.includes('dev.entry');
-        setEdit((e) => e && e.u.id === u.id ? { ...e, devEntry: on, devEntryInitial: on } : e);
+        const arr = Array.isArray(perms) ? perms : [];
+        const on = arr.includes('dev.entry');
+        const kbOn = arr.includes('kb.manage');
+        const kbUseOn = arr.includes('kb.use');
+        const agentCreateOn = arr.includes('agent.create');
+        const ex = {};
+        EXTRA_PERMS.forEach((p) => { ex[p.key] = arr.includes(p.key); });
+        setEdit((e) => e && e.u.id === u.id ? {
+          ...e, devEntry: on, devEntryInitial: on, kbManage: kbOn, kbManageInitial: kbOn, kbUse: kbUseOn, kbUseInitial: kbUseOn,
+          agentCreate: agentCreateOn, agentCreateInitial: agentCreateOn,
+          extra: ex, extraInitial: { ...ex },
+        } : e);
       })
-      .catch(() => { setEdit((e) => e && e.u.id === u.id ? { ...e, devEntry: false, devEntryInitial: false } : e); });
+      .catch(() => {
+        const ex = {};
+        EXTRA_PERMS.forEach((p) => { ex[p.key] = false; });
+        setEdit((e) => e && e.u.id === u.id ? {
+          ...e, devEntry: false, devEntryInitial: false, kbManage: false, kbManageInitial: false, kbUse: false, kbUseInitial: false,
+          agentCreate: false, agentCreateInitial: false,
+          extra: ex, extraInitial: { ...ex },
+        } : e);
+      });
   };
   const saveEdit = async () => {
-    const { u, role, collegeId, devEntry, devEntryInitial } = edit;
+    const { u, role, collegeId, devEntry, devEntryInitial, kbManage, kbManageInitial, kbUse, kbUseInitial, agentCreate, agentCreateInitial } = edit;
+    const extra = edit.extra || {};
+    const extraInitial = edit.extraInitial || {};
     try {
       await userApi.updateUser(u.id, {
         role,
         collegeId: collegeId === '' ? null : Number(collegeId),
       });
-      // dev.entry 有变化才写（避免普通老师无记录时也写一行 granted=0）
+      // 权限有变化才写（避免普通老师无记录时也写一行 granted=0）
       if (devEntry !== undefined && devEntryInitial !== undefined && devEntry !== devEntryInitial) {
         await userApi.setUserPerm(u.id, 'dev.entry', devEntry);
+      }
+      if (kbManage !== undefined && kbManageInitial !== undefined && kbManage !== kbManageInitial) {
+        await userApi.setUserPerm(u.id, 'kb.manage', kbManage);
+      }
+      if (kbUse !== undefined && kbUseInitial !== undefined && kbUse !== kbUseInitial) {
+        await userApi.setUserPerm(u.id, 'kb.use', kbUse);
+      }
+      if (agentCreate !== undefined && agentCreateInitial !== undefined && agentCreate !== agentCreateInitial) {
+        await userApi.setUserPerm(u.id, 'agent.create', agentCreate);
+      }
+      for (const p of EXTRA_PERMS) {
+        if (extra[p.key] !== undefined && extraInitial[p.key] !== undefined && extra[p.key] !== extraInitial[p.key]) {
+          await userApi.setUserPerm(u.id, p.key, extra[p.key]);
+        }
       }
       toast(`已保存「${u.nickname || u.username}」的角色与权限`);
       setEdit(null);
       load();
     } catch (e) { toast('失败：' + e.message); }
   };
-  const [q, setQ] = useState('');
-  const [roleF, setRoleF] = useState('');
   if (!list) return (
     <>
       <div className="v2-page-head">
@@ -860,25 +1536,24 @@ function UsersAdmin({ toast }) {
     </>
   );
   const collegeName = (id) => (colleges.find((c) => c.id === id) || {}).name || '—';
-  const allRecords = list.records || [];
-  const rows = allRecords.filter((u) => {
-    if (roleF && u.role !== roleF) return false;
-    if (q && !((u.username || '') + (u.nickname || '')).includes(q.trim())) return false;
-    return true;
-  });
+  const rows = list.records || [];
   return (
     <>
       <div className="v2-page-head">
-        <div><div className="v2-ph-title">用户管理</div><div className="v2-ph-sub">账号 · 四层角色 · 学院归属与细粒度权限 · 当前共 {list.total ?? allRecords.length} 个</div></div>
+        <div><div className="v2-ph-title">用户管理</div><div className="v2-ph-sub">账号 · 四层角色 · 学院归属与细粒度权限 · 共 {list.total ?? rows.length} 个</div></div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="v2-btn ghost" onClick={() => setImpOpen(true)}>批量导入</button>
+          <button className="v2-btn ghost" onClick={() => exportUsersCsv(rows)}>导出 CSV</button>
+        </div>
       </div>
+      {impOpen && <ImportUsersModal toast={toast} onClose={() => setImpOpen(false)} onDone={() => { setImpOpen(false); load(); }} />}
       <div className="v2-filter-bar">
-        <input className="v2-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索工号 / 姓名" style={{ width: 220 }} />
-        <select className="v2-select" value={roleF} onChange={(e) => setRoleF(e.target.value)}>
-          <option value="">全部角色</option>
-          {Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        {roleF && <button className="v2-link" onClick={() => setRoleF('')}>清除筛选</button>}
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>本页 {rows.length} / {allRecords.length} 个账号</span>
+        <input className="v2-search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索工号 / 姓名 / ID" style={{ width: 220 }} />
+        <Select value={roleF} onChange={(v) => { setRoleF(v); setPage(1); }} options={[{ value: '', label: '全部角色' }, ...Object.entries(ROLE_LABELS).map(([k, v]) => ({ value: k, label: v }))]} />
+        <Select value={colF} onChange={(v) => { setColF(v); setPage(1); }} options={[{ value: '', label: '全部学院' }, { value: '__none__', label: '未同步 / 未分配' }, ...colleges.map((c) => ({ value: String(c.id), label: c.name }))]} />
+        <Select value={stF} onChange={(v) => { setStF(v); setPage(1); }} options={[{ value: '', label: '全部状态' }, { value: 'on', label: '启用' }, { value: 'off', label: '禁用' }]} />
+        {(roleF || colF || stF || q) && <button className="v2-link" onClick={() => { setRoleF(''); setColF(''); setStF(''); setQ(''); setPage(1); }}>清除筛选</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {list.total ?? rows.length} 个</span>
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
@@ -903,7 +1578,7 @@ function UsersAdmin({ toast }) {
               <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                   <Icon name="users" size={36} style={{ color: '#C9D6E8' }} />
-                  <div style={{ fontSize: 13 }}>没有匹配的账号{q || roleF ? '，试试调整搜索或筛选条件' : ''}</div>
+                  <div style={{ fontSize: 13 }}>没有匹配的账号{(q || roleF || colF || stF) ? '，试试调整搜索或筛选条件' : ''}</div>
                 </div>
               </td></tr>
             )}
@@ -911,7 +1586,7 @@ function UsersAdmin({ toast }) {
         </table>
         <div className="v2-tbl-foot">
           <span>首次 CAS 登录自动同步学院归属（数据中台口径） · CAS 账号密码随学校统一认证体系</span>
-          <Pager page={page} total={list.total ?? list.records.length} size={20} onPage={setPage} />
+          <Pager page={page} total={list.total ?? rows.length} size={PAGE_SIZE} onPage={setPage} />
         </div>
       </div>
 
@@ -923,16 +1598,11 @@ function UsersAdmin({ toast }) {
               <div style={{ display: 'flex', gap: 12, marginBottom: 14 }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 12.5, color: 'var(--p-t3)', marginBottom: 6 }}>角色</div>
-                  <select className="v2-select" style={{ width: '100%' }} value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
-                    {Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
+                  <Select style={{ width: '100%' }} value={edit.role} onChange={(v) => setEdit({ ...edit, role: v })} options={Object.entries(ROLE_LABELS).map(([k, v]) => ({ value: k, label: v }))} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 12.5, color: 'var(--p-t3)', marginBottom: 6 }}>学院</div>
-                  <select className="v2-select" style={{ width: '100%' }} value={edit.collegeId} onChange={(e) => setEdit({ ...edit, collegeId: e.target.value })}>
-                    <option value="">未分配</option>
-                    {colleges.map((c) => <option key={c.id} value={c.id} title={c.scopeAll === 1 ? '数据范围=全校数据（如校资助中心等业务岗）' : undefined}>{c.name}{c.scopeAll === 1 ? '（数据范围=全校）' : ''}</option>)}
-                  </select>
+                  <Select style={{ width: '100%' }} value={edit.collegeId} onChange={(v) => setEdit({ ...edit, collegeId: v })} options={[{ value: '', label: '未分配' }, ...colleges.map((c) => ({ value: c.id, label: c.name + (c.scopeAll === 1 ? '（数据范围=全校）' : '') }))]} />
                 </div>
               </div>
               <div className="v2-scope-explain">
@@ -948,6 +1618,29 @@ function UsersAdmin({ toast }) {
                 </div>
               </div>
             </div>
+              {/* 知识库中心权限：入口 kb.use + 共享库管理 kb.manage（权限点，可按人加授/收回） */}
+              <div className="v2-scope-explain" style={{ marginBottom: 14 }}>
+                <div className="h"><Icon name="book" size={15} /> 知识库中心权限</div>
+                <div className="b" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Switch on={!!edit.kbUse} onChange={(v) => setEdit({ ...edit, kbUse: v })} title="进入知识库中心（kb.use）" />
+                  <div style={{ flex: 1 }}>
+                    <b>进入知识库中心（kb.use）</b>
+                    <div style={{ marginTop: 2 }}>
+                      允许进入知识库中心，浏览公开知识库、检索与使用个人库。未开通者前台入口隐藏；此处逐人授权优先于角色默认。
+                    </div>
+                  </div>
+                </div>
+                <div className="b" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
+                  <Switch on={!!edit.kbManage} onChange={(v) => setEdit({ ...edit, kbManage: v })} title="知识库管理（共享库）" />
+                  <div style={{ flex: 1 }}>
+                    <b>知识库管理（kb.manage）</b>
+                    <div style={{ marginTop: 2 }}>
+                      允许创建公开库/部门库，并维护共享知识库中的文件（上传、重建索引、删除）。
+                      未开通者仅可使用个人库与只读浏览公开库；此处逐人授权优先于角色默认。
+                    </div>
+                  </div>
+                </div>
+              </div>
               {/* 功能权限（申请开通制入口）：dev.entry 智能体开发平台 */}
               <div className="v2-scope-explain" style={{ marginBottom: 14 }}>
                 <div className="h"><Icon name="code" size={15} /> 功能权限 · 申请开通制</div>
@@ -961,6 +1654,32 @@ function UsersAdmin({ toast }) {
                     </div>
                   </div>
                 </div>
+                <div className="b" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
+                  <Switch on={!!edit.agentCreate} onChange={(v) => setEdit({ ...edit, agentCreate: v })} title="创建智能体（agent.create）" />
+                  <div style={{ flex: 1 }}>
+                    <b>创建轻量知识库智能体（agent.create）</b>
+                    <div style={{ marginTop: 2 }}>
+                      允许在「我的智能体」中创建并管理自己的轻量知识库问答智能体（绑定知识库、复用检索与引用），
+                      默认仅本人可用，提交审核通过后上架广场。未开通者前台入口隐藏；复杂工作流/工具编排请使用智能体开发平台。
+                    </div>
+                  </div>
+                </div>
+              </div>
+              {/* 数据工场与后台管理权限：按人加授/收回（优先于角色默认） */}
+              <div className="v2-scope-explain" style={{ marginBottom: 14 }}>
+                <div className="h"><Icon name="sliders" size={15} /> 数据工场与后台管理权限</div>
+                {EXTRA_PERMS.map((p) => (
+                  <div key={p.key} className="b" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8 }}>
+                    <Switch on={!!(edit.extra && edit.extra[p.key])}
+                      onChange={(v) => setEdit({ ...edit, extra: { ...(edit.extra || {}), [p.key]: v } })}
+                      title={p.label} />
+                    <div style={{ flex: 1 }}>
+                      <b>{p.label}</b>
+                      <span style={{ marginLeft: 8, fontSize: 11.5, color: 'var(--p-t4)', fontFamily: 'ui-monospace,Menlo,monospace' }}>{p.key}</span>
+                      <div style={{ marginTop: 2 }}>{p.desc}</div>
+                    </div>
+                  </div>
+                ))}
               </div>
             <div className="v2-md-foot">
               <button className="v2-btn ghost" onClick={() => setEdit(null)}>取消</button>
@@ -1197,11 +1916,24 @@ const BASIC_KEYS = [
   ['site_name', '系统名称', '显示在浏览器标题与页面品牌处'],
   ['site_subtitle', '系统副标题', '显示在品牌名下方（如英文名 / 机构全称）'],
   ['site_footer', '页脚文案', '显示在页面底部的版权与署名文字'],
+  ['contact.email', '联系邮箱', '前台页脚「联系我们」显示的邮箱（默认 dcc@wxut.edu.cn）'],
+  ['llm.gateway_base_local', '模型·本地网关 base', '模型详情 curl 示例（本地部署/一体机）调用地址'],
+  ['llm.gateway_base_cloud', '模型·云端网关 base', '模型详情 curl 示例（云端合作）调用地址'],
+  ['kb.max_size_mb.private', '知识库·个人库上限(MB)', '个人库单库容量上限，默认 100'],
+  ['kb.max_size_mb.dept', '知识库·部门库上限(MB)', '部门库单库容量上限，默认 500'],
+  ['kb.max_size_mb.public', '知识库·公开库上限(MB)', '公开库单库容量上限，默认 2048（2GB）'],
+  ['kb.max_size_mb', '知识库·容量兜底(MB)', '未按可见范围配置时的统一兜底，默认 500'],
   ['upload_note_placeholder', '', ''],
   ['upload_max_size', '上传大小上限', '上传文件的大小上限（MB）'],
   ['upload_allowed_types', '允许上传的文件类型', '逗号分隔的文件扩展名，如 jpg,png,pdf,docx'],
-  ['labelstudio.base_url', 'Label Studio 地址', 'AI数据工场标注对接：如 http://210.28.144.245:8082'],
-  ['labelstudio.token', 'Label Studio Token', '标注对接令牌（请求头 Authorization: Token <token>）'],
+  ['labelstudio.base_url', 'AI数据工场·标注服务地址', '标注对接地址：如 http://210.28.144.245:8082'],
+  ['labelstudio.token', 'AI数据工场·标注服务 Token', '标注对接令牌（请求头 Authorization: Token <token>）'],
+  ['about.title', '关于页·标题', '「关于我们」页面主标题'],
+  ['about.subtitle', '关于页·副标题', '「关于我们」页面副标题'],
+  ['about.intro', '关于页·平台简介', '平台简介段落（长文本）'],
+  ['about.arch', '关于页·技术架构', '每行一条，前台渲染为列表'],
+  ['about.compliance', '关于页·数据来源与合规', '每行一条，前台渲染为列表'],
+  ['about.contact', '关于页·联系我们', '联系说明文字'],
 ];
 function BasicAdmin({ toast }) {
   const [vals, setVals] = useState(null);
@@ -1211,7 +1943,7 @@ function BasicAdmin({ toast }) {
     setLsMsg('检测中…');
     fetch(`${API_BASE}/dataset/labelstudio/ping`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
       .then((r) => r.json())
-      .then((j) => { const d = j?.data || {}; setLsMsg(d.ok ? `连通 ✓（Label Studio 项目数 ${d.projects ?? '?'}）` : `失败：${d.error || j?.message || '未知'}（先保存地址与 Token）`); })
+      .then((j) => { const d = j?.data || {}; setLsMsg(d.ok ? `连通 ✓（AI数据工场项目数 ${d.projects ?? '?'}）` : `失败：${d.error || j?.message || '未知'}（先保存地址与 Token）`); })
       .catch((e) => setLsMsg('请求失败：' + e.message));
   };
   const load = () => configApi.listConfigs().then((d) => {
@@ -1219,9 +1951,9 @@ function BasicAdmin({ toast }) {
     (Array.isArray(d) ? d : d?.records || []).forEach((c) => { map[c.configKey] = c.configValue; });
     setVals(map);
   }).catch(() => { setVals({}); toast('加载失败'); });
+  const [logoUp, setLogoUp] = useState(false);
   useEffect(() => { load(); }, []);
   if (!vals) return <div className="v2-loading">加载中…</div>;
-  const [logoUp, setLogoUp] = useState(false);
   const onLogoUpload = async (e) => {
     const f = e.target && e.target.files && e.target.files[0];
     if (!f) return;
@@ -1239,7 +1971,7 @@ function BasicAdmin({ toast }) {
     setLogoUp(false);
     e.target.value = '';
   };
-  const resetLogo = () => configApi.updateConfig('site_logo', '')
+  const resetLogo = () => configApi.updateConfig('site_logo', ' ')
     .then(() => { setVals({ ...vals, site_logo: '' }); toast('已恢复默认 Logo'); })
     .catch((e) => toast('失败：' + e.message));
   const save = async () => {
@@ -1255,7 +1987,7 @@ function BasicAdmin({ toast }) {
       </div>
       <div className="v2-card" style={{ maxWidth: 760 }}>
         <div className="v2-kv-form">
-          {BASIC_KEYS.map(([k, label, hint]) => (
+          {BASIC_KEYS.filter(([, label]) => label).map(([k, label, hint]) => (
             <div className="v2-kv-row" key={k}>
               <span className="k">{label}</span>
               <span className="v"><input className="v2-fm-i" value={vals[k] ?? ''} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /><div className="v2-fm-hint">{hint}</div></span>
@@ -1287,6 +2019,26 @@ function BasicAdmin({ toast }) {
       <div className="v2-card" style={{ maxWidth: 760, marginTop: 14 }}>
         <div className="v2-kv-form">
           <div className="v2-kv-row">
+            <span className="k">建设中智能体</span>
+            <span className="v">
+              <div className="v2-guest-switch">
+                <button type="button" className={'v2-sw' + ((vals['plaza.hide_building'] ?? 'on') !== 'off' ? ' on' : '')} aria-label="建设中智能体隐藏开关"
+                  onClick={() => {
+                    const next = (vals['plaza.hide_building'] ?? 'on') === 'off' ? 'on' : 'off';
+                    configApi.updateConfig('plaza.hide_building', next)
+                      .then(() => { setVals({ ...vals, 'plaza.hide_building': next }); toast(next === 'off' ? '已关闭隐藏：广场将展示建设中智能体（虚线卡片置底）' : '已开启隐藏：广场不展示建设中智能体'); })
+                      .catch((e) => toast('保存失败：' + e.message));
+                  }} />
+                <span style={{ fontSize: 12.5, color: 'var(--p-t2)' }}>{(vals['plaza.hide_building'] ?? 'on') !== 'off' ? '已开启隐藏：广场不展示建设中智能体（默认）' : '已关闭隐藏：广场展示建设中智能体（虚线卡片置底）'}</span>
+              </div>
+              <div className="v2-fm-hint">默认隐藏：前台广场、企微广场均不展示「建设中」智能体；关闭后建设中智能体以虚线卡片展示并排在末尾。前台「智能体数量」始终只统计已上线，不含建设中与已下架</div>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="v2-card" style={{ maxWidth: 760, marginTop: 14 }}>
+        <div className="v2-kv-form">
+          <div className="v2-kv-row">
             <span className="k">系统 Logo</span>
             <span className="v">
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -1309,8 +2061,8 @@ function BasicAdmin({ toast }) {
       </div>
       <div className="v2-card" style={{ maxWidth: 760, marginTop: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <button className="v2-btn ghost" onClick={testLs}>测试 Label Studio 连通</button>
-          <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>{lsMsg || 'AI数据工场标注对接：填好上方「Label Studio 地址 / Token」并保存后，点此自检'}</span>
+          <button className="v2-btn ghost" onClick={testLs}>测试 AI数据工场标注连通</button>
+          <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>{lsMsg || '填好上方「AI数据工场·标注服务地址 / Token」并保存后，点此自检'}</span>
         </div>
       </div>
     </>
@@ -1320,21 +2072,43 @@ function BasicAdmin({ toast }) {
 /* ================= 文件管理 ================= */
 function FilesAdmin({ toast }) {
   const [list, setList] = useState(null);
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const PAGE_SIZE = 20;
   const load = () => {
-    import('../api/request').then(({ default: r }) => r.get('/files', { params: { page: 1, size: 100 } }))
-      .then((d) => setList(d)).catch(() => { setList({ records: [] }); toast('加载失败'); });
+    import('../api/request').then(({ default: r }) => r.get('/files', { params: { page, size: PAGE_SIZE, keyword: q || undefined } }))
+      .then((d) => setList(d || { records: [], total: 0 })).catch(() => { setList({ records: [], total: 0 }); toast('加载失败'); });
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [page, q]);
   const del = async (f) => {
     if (!(await confirmDialog({ title: '删除文件', text: `确认删除「${f.originalName || f.fileName || f.id}」？`, okText: '删除', danger: true }))) return;
     try { await fileApi.deleteFile(f.id); toast('已删除'); load(); } catch (e) { toast('删除失败：' + e.message); }
+  };
+  const download = async (f) => {
+    try {
+      const token = localStorage.getItem('admin_token') || localStorage.getItem('user_token') || '';
+      const res = await fetch(`${API_BASE}/files/download/${f.id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error('下载失败（' + res.status + '）');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.originalName || f.fileName || 'file';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { toast('下载失败：' + e.message); }
   };
   if (!list) return <div className="v2-loading">加载中…</div>;
   const recs = list.records || [];
   return (
     <>
       <div className="v2-page-head">
-        <div><div className="v2-ph-title">文件管理</div><div className="v2-ph-sub">后台上传文件的统一管理 · 上传受基础配置的大小上限与类型白名单约束</div></div>
+        <div><div className="v2-ph-title">文件管理</div><div className="v2-ph-sub">后台上传文件的统一管理 · 上传受基础配置的大小上限与类型白名单约束 · 共 {list.total ?? recs.length} 个</div></div>
+      </div>
+      <div className="v2-filter-bar">
+        <input className="v2-search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索文件名" style={{ width: 240 }} />
+        {q && <button className="v2-link" onClick={() => { setQ(''); setPage(1); }}>清除</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {list.total ?? recs.length} 个</span>
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
@@ -1346,7 +2120,7 @@ function FilesAdmin({ toast }) {
                 <td className="num">{f.fileSize ? `${(f.fileSize / 1024).toFixed(0)} KB` : '—'}</td>
                 <td className="num">{(f.createTime || f.createdAt || '').replace('T', ' ').slice(0, 19)}</td>
                 <td>
-                  <a className="v2-link" href={`/agent-plaza/api/v1/files/download/${f.id}`} target="_blank" rel="noreferrer">下载</a>
+                  <button className="v2-link" onClick={() => download(f)}>下载</button>
                   <button className="v2-link danger" onClick={() => del(f)}>删除</button>
                 </td>
               </tr>
@@ -1355,14 +2129,14 @@ function FilesAdmin({ toast }) {
               <tr><td colSpan={4} style={{ textAlign: 'center', padding: '44px 20px', color: 'var(--p-t4)' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
                   <Icon name="folder" size={40} style={{ color: '#C9D6E8' }} />
-                  <div style={{ fontSize: 13.5, color: 'var(--p-t3)' }}>还没有上传过文件</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--p-t3)' }}>{q ? '没有匹配的文件' : '还没有上传过文件'}</div>
                   <div style={{ fontSize: 12 }}>智能体图标、知识库附件等素材可上传后在外链引用 · 文件同样受白名单约束</div>
                 </div>
               </td></tr>
             )}
           </tbody>
         </table>
-        <div className="v2-tbl-foot"><span>共 {recs.length} 个文件</span></div>
+        <div className="v2-tbl-foot"><span>共 {list.total ?? recs.length} 个文件</span><Pager page={page} total={list.total ?? recs.length} size={PAGE_SIZE} onPage={setPage} /></div>
       </div>
     </>
   );
@@ -1406,19 +2180,9 @@ function FeedbackAdmin({ toast }) {
         <div><div className="v2-ph-title">意见反馈</div><div className="v2-ph-sub">各端提交的用户反馈（XixiBuddy 客户端 / 反馈页）· 按时间倒序</div></div>
       </div>
       <div className="v2-filter-bar">
-        <select className="v2-select" value={typeF} onChange={(e) => { setPage(1); setTypeF(e.target.value); }}>
-          <option value="">全部类型</option>
-          {FB_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select className="v2-select" value={srcF} onChange={(e) => { setPage(1); setSrcF(e.target.value); }}>
-          <option value="">全部来源</option>
-          {FB_SOURCES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-        </select>
-        <select className="v2-select" value={stF} onChange={(e) => { setPage(1); setStF(e.target.value); }}>
-          <option value="">全部状态</option>
-          <option value="0">未处理</option>
-          <option value="1">已处理</option>
-        </select>
+        <Select value={typeF} onChange={(v) => { setPage(1); setTypeF(v); }} options={[{ value: '', label: '全部类型' }, ...FB_TYPES.map((t) => ({ value: t, label: t }))]} />
+        <Select value={srcF} onChange={(v) => { setPage(1); setSrcF(v); }} options={[{ value: '', label: '全部来源' }, ...FB_SOURCES.map((s) => ({ value: s.key, label: s.label }))]} />
+        <Select value={stF} onChange={(v) => { setPage(1); setStF(v); }} options={[{ value: '', label: '全部状态' }, { value: '0', label: '未处理' }, { value: '1', label: '已处理' }]} />
         <input className="v2-search" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="搜索内容 / 联系方式" style={{ width: 210 }} />
         {(typeF || srcF || stF || q || qInput) && <button className="v2-link" onClick={() => { setTypeF(''); setSrcF(''); setStF(''); setQInput(''); setQ(''); }}>清除筛选</button>}
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>{stF === '0' ? `本页未处理 ${pending} 条` : ''}</span>
@@ -1464,22 +2228,24 @@ function FeedbackAdmin({ toast }) {
             <button className="v2-btn ghost" onClick={() => setDetail(null)}>关闭</button>
             <button className="v2-btn" onClick={() => mark(detail, detail.status ? 0 : 1)}>{detail.status ? '重新打开' : '标记为已处理'}</button>
           </>}>
-          <div className="v2-fm-row"><span className="v2-fm-label">提交时间</span><div className="v2-fm-body" style={{ color: 'var(--p-t2)' }}>{(detail.createdAt || detail.created_at || '').toString().replace('T', ' ').slice(0, 19)}</div></div>
-          <div className="v2-fm-row"><span className="v2-fm-label">类型 / 来源</span><div className="v2-fm-body" style={{ color: 'var(--p-t2)' }}>{detail.ftype || '—'} · {srcLabel(detail.source)}</div></div>
-          <div className="v2-fm-row"><span className="v2-fm-label">联系方式</span><div className="v2-fm-body" style={{ color: 'var(--p-t2)' }}>{detail.contact || '未留'}</div></div>
-          <div className="v2-fm-row"><span className="v2-fm-label">反馈内容</span><div className="v2-fm-body"><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.7, padding: '12px 14px', background: '#F7F9FC', borderRadius: 8, fontSize: 13.5, color: 'var(--aink)' }}>{detail.content}</div></div></div>
-          {detail.version && <div className="v2-fm-row"><span className="v2-fm-label">客户端版本</span><div className="v2-fm-body" style={{ color: 'var(--p-t2)' }}>{detail.version}</div></div>}
-          {(() => {
-            const dev = detail.deviceInfo || detail.device_info || '';
-            if (!dev) return null;
-            const sep = dev.indexOf('; screen_resolution=');
-            const ua = sep > -1 ? dev.slice(0, sep) : dev;
-            const res = sep > -1 ? dev.slice(sep + '; screen_resolution='.length) : '';
-            return (<>
-              <div className="v2-fm-row"><span className="v2-fm-label">设备环境</span><div className="v2-fm-body" style={{ fontSize: 12, color: 'var(--p-t3)', wordBreak: 'break-all', lineHeight: 1.6 }}>{ua}</div></div>
-              {res && <div className="v2-fm-row"><span className="v2-fm-label">屏幕</span><div className="v2-fm-body" style={{ fontSize: 12, color: 'var(--p-t3)', lineHeight: 1.6 }}>{res}</div></div>}
-            </>);
-          })()}
+          <div className="v2-detail">
+            <div className="v2-detail-row"><span className="k">提交时间</span><span className="v">{(detail.createdAt || detail.created_at || '').toString().replace('T', ' ').slice(0, 19)}</span></div>
+            <div className="v2-detail-row"><span className="k">类型 / 来源</span><span className="v">{detail.ftype || '—'} · {srcLabel(detail.source)}</span></div>
+            <div className="v2-detail-row"><span className="k">联系方式</span><span className="v">{detail.contact || '未留'}</span></div>
+            <div className="v2-detail-row"><span className="k">反馈内容</span><span className="v"><div className="v2-detail-content">{detail.content}</div></span></div>
+            {detail.version && <div className="v2-detail-row"><span className="k">客户端版本</span><span className="v">{detail.version}</span></div>}
+            {(() => {
+              const dev = detail.deviceInfo || detail.device_info || '';
+              if (!dev) return null;
+              const sep = dev.indexOf('; screen_resolution=');
+              const ua = sep > -1 ? dev.slice(0, sep) : dev;
+              const res = sep > -1 ? dev.slice(sep + '; screen_resolution='.length) : '';
+              return (<>
+                <div className="v2-detail-row"><span className="k">设备环境</span><span className="v muted">{ua}</span></div>
+                {res && <div className="v2-detail-row"><span className="k">屏幕</span><span className="v muted">{res}</span></div>}
+              </>);
+            })()}
+          </div>
         </Modal>
       )}
     </>
@@ -1490,25 +2256,42 @@ function FeedbackAdmin({ toast }) {
 function LogsAdmin() {
   const [list, setList] = useState(null);
   const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const PAGE_SIZE = 20;
   useEffect(() => {
-    logApi.listLogs({ page, size: 20 }).then((d) => setList(d)).catch(() => setList({ records: [], total: 0 }));
-  }, [page]);
+    const t = setTimeout(() => {
+      logApi.listLogs({ page, size: PAGE_SIZE, keyword: q || undefined, from: from || undefined, to: to || undefined })
+        .then((d) => setList(d || { records: [], total: 0 })).catch(() => setList({ records: [], total: 0 }));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [page, q, from, to]);
   if (!list) return (
     <>
       <div className="v2-page-head"><div><div className="v2-ph-title">操作日志</div><div className="v2-ph-sub">管理端关键操作记录 · 按时间倒序 · 只读</div></div></div>
       <TableSkeleton rows={8} />
     </>
   );
+  const rows = list.records || [];
   return (
     <>
       <div className="v2-page-head">
-        <div><div className="v2-ph-title">操作日志</div><div className="v2-ph-sub">管理端关键操作记录 · 按时间倒序 · 只读</div></div>
+        <div><div className="v2-ph-title">操作日志</div><div className="v2-ph-sub">管理端关键操作记录 · 按时间倒序 · 只读 · 共 {list.total ?? rows.length} 条</div></div>
+      </div>
+      <div className="v2-filter-bar">
+        <input className="v2-search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索操作人 / 内容 / IP" style={{ width: 230 }} />
+        <input type="date" className="v2-select" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} title="起始日期" />
+        <span style={{ color: 'var(--p-t4)', fontSize: 12 }}>至</span>
+        <input type="date" className="v2-select" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} title="结束日期" />
+        {(q || from || to) && <button className="v2-link" onClick={() => { setQ(''); setFrom(''); setTo(''); setPage(1); }}>清除筛选</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {list.total ?? rows.length} 条</span>
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
           <thead><tr><th style={{ width: 152 }}>时间</th><th>操作人</th><th>内容</th><th style={{ width: 140 }}>IP</th><th style={{ width: 96 }}>浏览器</th></tr></thead>
           <tbody>
-            {(list.records || []).map((l) => {
+            {rows.map((l) => {
               const s = summarizeLog(l.operation || l.content, l.params);
               return (
                 <tr key={l.id}>
@@ -1522,7 +2305,7 @@ function LogsAdmin() {
                 </tr>
               );
             })}
-            {!(list.records || []).length && <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--p-t4)' }}>暂无日志</td></tr>}
+            {!(list.records || []).length && <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--p-t4)' }}>{(q || from || to) ? '没有匹配的日志，试试调整筛选条件' : '暂无日志'}</td></tr>}
           </tbody>
         </table>
         <div className="v2-tbl-foot">

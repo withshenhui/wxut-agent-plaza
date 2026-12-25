@@ -98,7 +98,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
             const cites = Array.isArray(m.citations) && m.citations.length ? m.citations : null;
             return {
               id: i, sender: m.sender, content: m.content,
-              citations: cites, guide: null, jobs: null,
+              citations: cites, guide: null, jobs: null, logId: null, feedback: null,
               note: cites ? '依据：' + cites.length + ' 条知识库出处' : null,
             };
           }),
@@ -238,7 +238,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         ? (empProfile
           ? `你好，我是**${agent.name}**～我已读取你的学籍与成绩信息（见上方档案卡），结合在库校招岗位为你匹配适合的工作。\n\n先告诉我你的**求职意向**，我来为你匹配在库校招岗位：`
           : (empProfileLoaded
-            ? `你好，我是**${agent.name}**～**未查询到你的学籍档案**：就业岗位推荐面向**在校学生**，按学号关联学籍与成绩数据。\n\n如果你是在校学生，请使用学校统一身份认证的**学生账号**登录后再试；如学籍信息有误或需要开通，请联系信息化与数据服务中心（dcc@wxit.edu.cn）。`
+            ? `你好，我是**${agent.name}**～**未查询到你的学籍档案**：就业岗位推荐面向**在校学生**，按学号关联学籍与成绩数据。\n\n如果你是在校学生，请使用学校统一身份认证的**学生账号**登录后再试；如学籍信息有误或需要开通，请联系信息化与数据服务中心（dcc@wxut.edu.cn）。`
             : `你好，我是**${agent.name}**～正在读取你的学籍信息…`))
         : isIndustry
         ? (indPush
@@ -247,7 +247,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         : isRag
         ? `你好，我是**${agent.name}**。${agent.description || ''}\n\n你可以直接和我聊天，也可以问我学校制度与办事流程问题——涉及制度的问题我会查询知识库并附原文出处。`
         : `你好，我是**${agent.name}**。${agent.description || ''}\n\n我接入了学院 MCP 数据查询服务，可直接查询学校数仓的实时数据（考勤、学籍、科研、消费等）。注意：考勤类数据约有 1–2 天同步延迟。`)
-      : `你好，我是**${agent.name}**。${agent.description || ''}\n\n该智能体的对话引擎正在接入中，当前可浏览广场其他智能体，或联系信息化与数据服务中心（dcc@wxit.edu.cn）咨询。` },
+      : `你好，我是**${agent.name}**。${agent.description || ''}\n\n该智能体的对话引擎正在接入中，当前可浏览广场其他智能体，或联系信息化与数据服务中心（dcc@wxut.edu.cn）咨询。` },
   ]);
 
   const msgs = active ? (active.messages.length ? active.messages : welcome()) : welcome();
@@ -296,7 +296,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
         const reader = resp.body.getReader();
         const decoder = new TextDecoder('utf-8');
-        let buf = ''; let acc = ''; let cites = null; let guideData = null; let jobsData = null;
+        let buf = ''; let acc = ''; let cites = null; let guideData = null; let jobsData = null; let logId = null;
         let ctxExceeded = false; // 服务端判定"本次内容过长"：气泡内渲染友好提示卡，不显示技术字眼
         while (true) {
           const { value, done } = await reader.read();
@@ -306,7 +306,8 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
           const parts = buf.split('\n\n');
           buf = parts.pop();
           for (const { name: evtName, data } of parseSseEvents(parts.join('\n\n'))) {
-            if (evtName === 'tool') { try { setToolStatus(JSON.parse(data).message || '检索中…'); } catch {} }
+            if (evtName === 'meta') { try { const md = JSON.parse(data); if (md && md.logId) logId = md.logId; } catch {} }
+            else if (evtName === 'tool') { try { setToolStatus(JSON.parse(data).message || '检索中…'); } catch {} }
             else if (evtName === 'citation') { try { cites = JSON.parse(data); } catch {} }
             else if (evtName === 'guide') { try { guideData = JSON.parse(data); } catch {} }
             else if (evtName === 'jobs') {
@@ -337,7 +338,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
           setLoading(false); setToolStatus('');
           return;
         }
-        mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc || '（未检索到相关内容）', streaming: false, citations: cites, guide: guideData, jobs: jobsData, note: cites && cites.length ? '依据：' + cites.length + ' 条知识库出处' : null } : m)) }));
+        mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc || '（未检索到相关内容）', streaming: false, citations: cites, guide: guideData, jobs: jobsData, logId, feedback: null, note: cites && cites.length ? '依据：' + cites.length + ' 条知识库出处' : null } : m)) }));
         // 对话用量上报（真实统计，供洞察页近7天对话）
         fetch(`${API_BASE}/insight/track-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: agent.id }) }).catch(() => {});
       } catch (e) {
@@ -415,10 +416,17 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
   // 用户一改输入就撤掉"发送前预检"提示卡（改短后可直接再发）
   const updateInput = (v) => { setBlocked(false); setInput(v); };
 
+  // 回答质量反馈（有用/没用）：更新当前会话中对应消息的 feedback 标记
+  const setMsgFeedback = (msgId, fb) => setConvs((prev) => prev.map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => (m.id === msgId ? { ...m, feedback: fb } : m)),
+  })));
+
   return {
     convs, activeId, setActiveId,
     msgs, input, setInput: updateInput,
     send, newChat, delConv,
+    setMsgFeedback,
     loading, toolStatus,
     suggestions, phPool, phIdx,
     isRag, isEmp, isIndustry, gw, empProfile, currentModel,
