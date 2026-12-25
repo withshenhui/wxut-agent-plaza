@@ -16,11 +16,13 @@ const KIND_LABELS = { page: '页面', channel: '频道', route: '路由', extern
 const SCOPE_DEFAULTS = { guest: 'none', user: 'college', college_admin: 'college', leader: 'all', admin: 'all' };
 const SCOPE_ROLES = [['guest', '游客（未登录）'], ['user', '普通用户'], ['college_admin', '学院管理员'], ['leader', '校领导'], ['admin', '平台管理员']];
 const SCOPE_OPTS = [['none', '无'], ['college', '本院'], ['all', '全校']];
+/* 对话 token 每日配额（sys_config: llm.quota）：-1=不限；enabled=false 只记账不拦截 */
+const QUOTA_DEFAULTS = { enabled: false, daily: { user: 50000, college_admin: 100000, leader: 200000, admin: -1 }, default: 50000 };
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const navIndexOf = (nav, key) => (nav || []).findIndex((n) => n.key === key);
 /* 子 tab ↔ 地址栏：#/admin/features（功能与门槛）/ features/role / features/scope */
-const FEAT_TABS = ['feat', 'role', 'scope'];
+const FEAT_TABS = ['feat', 'role', 'scope', 'quota'];
 const featTabFromHash = () => {
   const rest = (window.location.hash.split('#/admin/features')[1] || '').split('?')[0].split('/').filter(Boolean)[0];
   return FEAT_TABS.includes(rest) ? rest : 'feat';
@@ -54,6 +56,7 @@ export default function FeaturesAdmin({ toast: toastProp }) {
   const toast = toastProp || ctxToast;
   const [cfg, setCfg] = useState(null);
   const [scopeCfg, setScopeCfg] = useState(null);
+  const [quotaCfg, setQuotaCfg] = useState(null);
   const [tab, setTab] = useState(featTabFromHash);
   const [saving, setSaving] = useState(false);
   const [linkEdit, setLinkEdit] = useState(null); // 自定义外链新增/编辑弹窗
@@ -74,6 +77,15 @@ export default function FeaturesAdmin({ toast: toastProp }) {
         setScopeCfg(v && typeof v === 'object' ? { ...SCOPE_DEFAULTS, ...v } : { ...SCOPE_DEFAULTS });
       })
       .catch(() => setScopeCfg({ ...SCOPE_DEFAULTS }));
+    configApi.getConfig('llm.quota')
+      .then((d) => {
+        let v = null;
+        try { v = JSON.parse(d?.configValue || 'null'); } catch { /* 走默认 */ }
+        setQuotaCfg(v && typeof v === 'object'
+          ? { ...clone(QUOTA_DEFAULTS), ...v, daily: { ...QUOTA_DEFAULTS.daily, ...(v.daily || {}) } }
+          : clone(QUOTA_DEFAULTS));
+      })
+      .catch(() => setQuotaCfg(clone(QUOTA_DEFAULTS)));
   };
   useEffect(() => { load(); }, []);
   /* 地址栏 → tab（浏览器前进/后退/手输），以及切换 tab 时把地址栏同步过去 */
@@ -88,7 +100,7 @@ export default function FeaturesAdmin({ toast: toastProp }) {
     if (window.location.hash !== h) window.location.hash = h;
   };
 
-  if (!cfg || !scopeCfg) return <FeaturesSkeleton />;
+  if (!cfg || !scopeCfg || !quotaCfg) return <FeaturesSkeleton />;
 
   /* 写入 feature / 子功能（childKey 为空即顶层功能） */
   const patchFeat = (key, kv, childKey) => setCfg((c) => ({
@@ -110,6 +122,12 @@ export default function FeaturesAdmin({ toast: toastProp }) {
     try {
       await configApi.updateConfig('v2.features', JSON.stringify(cfg));
       await configApi.updateConfig('rbac.data_scope', JSON.stringify(scopeCfg));
+      const quotaOut = { ...quotaCfg, daily: {} };
+      for (const [r] of ROLES) {
+        const v = quotaCfg.daily[r];
+        quotaOut.daily[r] = typeof v === 'number' && !Number.isNaN(v) ? v : QUOTA_DEFAULTS.daily[r];
+      }
+      await configApi.updateConfig('llm.quota', JSON.stringify(quotaOut));
       toast('已保存，前台刷新后生效');
       load();
     } catch (e) { toast('保存失败：' + e.message); }
@@ -154,13 +172,16 @@ export default function FeaturesAdmin({ toast: toastProp }) {
         <div className={'v2-tab' + (tab === 'feat' ? ' on' : '')} onClick={() => goTab('feat')}>功能与门槛</div>
         <div className={'v2-tab' + (tab === 'role' ? ' on' : '')} onClick={() => goTab('role')}>角色默认</div>
         <div className={'v2-tab' + (tab === 'scope' ? ' on' : '')} onClick={() => goTab('scope')}>数据权限</div>
+        <div className={'v2-tab' + (tab === 'quota' ? ' on' : '')} onClick={() => goTab('quota')}>对话配额</div>
       </div>
 
       {tab === 'feat'
         ? <FeatTable cfg={cfg} patchFeat={patchFeat} patchNav={patchNav} setCfg={setCfg} toast={toast} onEditLink={setLinkEdit} />
         : tab === 'role'
           ? <RoleMatrix cfg={cfg} setCfg={setCfg} toast={toast} />
-          : <ScopeTab scopeCfg={scopeCfg} setScopeCfg={setScopeCfg} />}
+          : tab === 'quota'
+            ? <QuotaTab quotaCfg={quotaCfg} setQuotaCfg={setQuotaCfg} />
+            : <ScopeTab scopeCfg={scopeCfg} setScopeCfg={setScopeCfg} />}
 
       <div className="feat-savebar">
         <button className="v2-btn" disabled={saving} onClick={save}>{saving ? '保存中…' : '保存配置'}</button>
@@ -489,6 +510,41 @@ function ScopeTab({ scopeCfg, setScopeCfg }) {
                   {r === 'guest'
                     ? <span className="feat-na">无 —— 未登录不展示任何功能与数据</span>
                     : <Select style={{ minWidth: 160 }} value={scopeCfg[r] || 'college'} onChange={(v) => setRole(r, v)} options={SCOPE_OPTS.map(([v, vl]) => ({ value: v, label: vl }))} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/* ================= Tab4：对话配额（角色 → 每日 tokens 上限） ================= */
+function QuotaTab({ quotaCfg, setQuotaCfg }) {
+  const setDaily = (role, v) => setQuotaCfg((c) => ({ ...c, daily: { ...c.daily, [role]: v } }));
+  return (
+    <>
+      <div className="v2-notice blue" style={{ marginBottom: 14 }}>
+        <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+        <span>每日对话 token 配额（自然日 0 点恢复，广场 + 工作台合计）。<b>-1 = 不限</b>；关闭总开关时只记录用量、不拦截对话。此配置由 <code>sys_config: llm.quota</code> 驱动，保存后 ≤60 秒生效。</span>
+      </div>
+      <div className="v2-fm-row" style={{ marginBottom: 14 }}>
+        <span className="v2-fm-label">拦截总开关</span>
+        <div className="v2-fm-body"><div style={{ padding: '7px 0' }}><Switch on={!!quotaCfg.enabled} onChange={(v) => setQuotaCfg((c) => ({ ...c, enabled: v }))} /><span className="v2-fm-hint" style={{ display: 'inline-block', marginLeft: 9 }}>关闭时只记录用量，不拦截对话（建议先观察 1-2 天真实用量再开启）</span></div></div>
+      </div>
+      <div className="v2-tbl-wrap">
+        <table className="v2-table">
+          <thead><tr><th style={{ width: 220 }}>角色</th><th>每日 tokens 上限</th></tr></thead>
+          <tbody>
+            {ROLES.map(([r, lb]) => (
+              <tr key={r}>
+                <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{lb}</td>
+                <td>
+                  <input className="v2-fm-i" type="number" style={{ width: 180 }}
+                    value={quotaCfg.daily[r] ?? QUOTA_DEFAULTS.daily[r]}
+                    onChange={(e) => { const n = e.target.value === '' ? '' : Number(e.target.value); setDaily(r, Number.isNaN(n) ? '' : n); }} />
+                  <span className="v2-fm-hint" style={{ marginLeft: 8 }}>-1 = 不限</span>
                 </td>
               </tr>
             ))}
