@@ -5,7 +5,7 @@ import { AgentAvatar, Icon } from './ui.jsx';
 import { renderMd, jumpToCite, escapeHtml2 } from './V2App.jsx';
 import { EmploymentIntentCard, EmploymentJobCards, StudentProfileCard } from './V2Employment.jsx';
 import { IndustryNewsCards } from './V2Industry.jsx';
-import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard } from './ctxLimitUi.jsx';
+import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard, QuotaErrorCard } from './ctxLimitUi.jsx';
 
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
 
@@ -131,9 +131,11 @@ function AiBubble({ m, send, toolStatus, onNewChat }) {
     <div className="wx-bubble v2-md">
       {text
         ? <div dangerouslySetInnerHTML={{ __html: renderMd(text, m.citations) }} onClick={jumpToCite} />
-        : (m.ctxError ? null : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>)}
+        : ((m.ctxError || m.quotaError) ? null : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>)}
       {/* 兜底：服务端判定"本次内容过长"→ 气泡内友好提示卡（不显示任何技术字眼） */}
       {m.ctxError && <CtxErrorCard onNewChat={onNewChat} />}
+      {/* 服务端 quota_exceeded → 拦截卡（照桌面 V2App 范式；同时抑制 loading 点防"永久转圈"） */}
+      {m.quotaError && <QuotaErrorCard />}
       {/* 引用卡置于气泡内：jumpToCite 依赖 closest('.v2-bubble, .wx-bubble') 内查找 .v2-cite（移动气泡用 .wx-bubble） */}
       {!m.streaming && m.citations && m.citations.length > 0 && (
         <div className="v2-cites">

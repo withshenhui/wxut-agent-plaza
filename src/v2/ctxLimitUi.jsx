@@ -107,7 +107,7 @@ export function QuotaErrorCard() {
       marginTop: 4, padding: '10px 12px', background: '#FFF7E6',
       border: '1px solid #FFDFA6', borderRadius: 10, color: '#8A5B00', fontSize: 12.5, lineHeight: 1.7,
     }}>
-      <div>今日对话额度已用完，明日 0 点恢复，如需加急请联系管理员。</div>
+      <div>今日对话额度已用完，明日 0 点恢复，如需加急请联系管理员</div>
     </div>
   );
 }
