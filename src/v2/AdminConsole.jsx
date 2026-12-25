@@ -690,9 +690,10 @@ export function UsagePage({ toast }) {
 
 /* ================= 按人 token 用量（llm_usage_daily 真实记账） ================= */
 function TokenUsageTable({ toast }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const dstr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = dstr(new Date());
   const [to, setTo] = useState(today);
-  const [from, setFrom] = useState(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10));
+  const [from, setFrom] = useState(dstr(new Date(Date.now() - 6 * 864e5)));
   const [q, setQ] = useState('');
   const [roleF, setRoleF] = useState('');
   const [page, setPage] = useState(1);
