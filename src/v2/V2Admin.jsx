@@ -1445,6 +1445,7 @@ function UsersAdmin({ toast }) {
   const [colleges, setColleges] = useState([]);
   const [edit, setEdit] = useState(null); // {u, role, collegeId, perms:{}}
   const [impOpen, setImpOpen] = useState(false);
+  const [usageToday, setUsageToday] = useState({}); // userId → {totalTokens, requests}
   const PAGE_SIZE = 20;
   const load = () => userApi.listUsers({
     page, size: PAGE_SIZE,
@@ -1457,6 +1458,15 @@ function UsersAdmin({ toast }) {
   useEffect(() => {
     fetch(`${API_BASE}/colleges`).then((r) => r.json()).then((j) => setColleges(j.data || [])).catch(() => {});
   }, []);
+  useEffect(() => {
+    const ids = ((list && list.records) || []).map((u) => u.id);
+    if (!ids.length) { setUsageToday({}); return; }
+    const tk = localStorage.getItem('admin_token') || localStorage.getItem('user_token');
+    fetch(`${API_BASE}/admin/quota/usage/today?ids=${ids.join(',')}`, { headers: tk ? { Authorization: 'Bearer ' + tk } : {} })
+      .then((r) => r.json())
+      .then((j) => { const m = {}; ((j && j.data) || []).forEach((r) => { m[r.userId] = r; }); setUsageToday(m); })
+      .catch(() => setUsageToday({}));
+  }, [list]);
   const toggle = async (u) => {
     try { await userApi.updateUserStatus(u.id, u.status === 1 ? 0 : 1); toast(u.status === 1 ? `已禁用「${u.nickname || u.username}」` : `已启用「${u.nickname || u.username}」`); load(); } catch (e) { toast('失败：' + e.message); }
   };
@@ -1557,7 +1567,7 @@ function UsersAdmin({ toast }) {
       </div>
       <div className="v2-tbl-wrap">
         <table className="v2-table">
-          <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>角色</th><th>学院</th><th>状态</th><th>操作</th></tr></thead>
+          <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>角色</th><th>学院</th><th>状态</th><th style={{ textAlign: 'right' }} title="今日 0 点起累计 tokens，广场 + 工作台合计（真实记账）">今日 tokens ⓘ</th><th>操作</th></tr></thead>
           <tbody>
             {rows.map((u) => (
               <tr key={u.id}>
@@ -1567,6 +1577,7 @@ function UsersAdmin({ toast }) {
                 <td><span className={`v2-role ${['admin', 'leader', 'college_admin'].includes(u.role) ? u.role : 'user'}`}>{ROLE_LABELS[u.role] || u.role}</span></td>
                 <td>{u.collegeId != null ? collegeName(u.collegeId) : <span style={{ color: 'var(--p-t4)' }} title="该账号尚未登录过，下次 CAS 登录时自动从数据中台同步学院归属">未同步</span>}</td>
                 <td><span className={`v2-tag ${u.status === 1 ? 'ok' : 'off'}`}>{u.status === 1 ? '启用' : '禁用'}</span></td>
+                <td className="num" style={{ textAlign: 'right' }}>{Number((usageToday[u.id] || {}).totalTokens || 0).toLocaleString()}</td>
                 <td>
                   <button className="v2-link" onClick={() => openEdit(u)}>角色权限</button>
                   <button className="v2-link" onClick={() => toggle(u)}>{u.status === 1 ? '禁用' : '启用'}</button>
@@ -1575,7 +1586,7 @@ function UsersAdmin({ toast }) {
               </tr>
             ))}
             {!rows.length && (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>
+              <tr><td colSpan={8} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                   <Icon name="users" size={36} style={{ color: '#C9D6E8' }} />
                   <div style={{ fontSize: 13 }}>没有匹配的账号{(q || roleF || colF || stF) ? '，试试调整搜索或筛选条件' : ''}</div>

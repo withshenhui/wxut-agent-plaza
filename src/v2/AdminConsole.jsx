@@ -684,7 +684,67 @@ export function UsagePage({ toast }) {
         <div key={x.d} className="v2-hbar-row"><span className="v2-hbar-name" style={{ width: 96 }}>{x.d}</span><div className="v2-hbar-track"><div style={{ width: `${((x.n || 0) / max) * 100}%`, background: 'var(--el-primary)' }} /></div><span className="v2-hbar-val">{(x.n || 0).toLocaleString()}</span></div>
       )) : <div className="v2-empty" style={{ padding: '24px 0' }}>暂无对话用量数据</div>}
     </div>
-    <div className="v2-notice warn" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>当前统计为「对话调用量」维度。token 级消耗明细需在模型侧记账接入，后续可补。</span></div>
+    <TokenUsageTable toast={toast} />
+  </>);
+}
+
+/* ================= 按人 token 用量（llm_usage_daily 真实记账） ================= */
+function TokenUsageTable({ toast }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10));
+  const [q, setQ] = useState('');
+  const [roleF, setRoleF] = useState('');
+  const [page, setPage] = useState(1);
+  const [d, setD] = useState(null);
+  const PAGE_SIZE = 20;
+  const ROLE_LABELS = { user: '普通用户', college_admin: '学院管理员', leader: '校领导', admin: '平台管理员' };
+  const load = () => aj('GET', `/admin/quota/usage?from=${from}&to=${to}&q=${encodeURIComponent(q)}&role=${roleF}&page=${page}&size=${PAGE_SIZE}`)
+    .then(setD).catch((e) => { setD({ records: [], total: 0, sum: {} }); toast('加载失败：' + e.message); });
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [from, to, q, roleF, page]);
+  const rows = (d && d.records) || [];
+  const sum = (d && d.sum) || {};
+  return (<>
+    <div className="v2-page-head" style={{ marginTop: 24 }}>
+      <div><div className="v2-ph-title">按人 token 用量</div><div className="v2-ph-sub">广场 + 工作台对话真实记账（llm_usage_daily）· 含非对话 LLM 调用</div></div>
+    </div>
+    <div className="v2-filter-bar">
+      <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>区间</span>
+      <input type="date" className="v2-fm-i" style={{ width: 160 }} value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
+      <span style={{ color: 'var(--p-t4)' }}>~</span>
+      <input type="date" className="v2-fm-i" style={{ width: 160 }} value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+      <input className="v2-search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="搜索工号 / 姓名" style={{ width: 200 }} />
+      <Select value={roleF} onChange={(v) => { setRoleF(v); setPage(1); }} options={[{ value: '', label: '全部角色' }, ...Object.entries(ROLE_LABELS).map(([k, v]) => ({ value: k, label: v }))]} />
+      <button className="v2-btn" onClick={load}>查询</button>
+    </div>
+    <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--el-primary)' }} /><div className="lb">区间 Prompt Tokens</div><div className="vl">{d ? Number(sum.promptTokens || 0).toLocaleString() : '—'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-secondary)' }} /><div className="lb">区间 Completion Tokens</div><div className="vl">{d ? Number(sum.completionTokens || 0).toLocaleString() : '—'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-success)' }} /><div className="lb">区间合计 Tokens</div><div className="vl">{d ? Number(sum.totalTokens || 0).toLocaleString() : '—'}</div><div className="cmp">请求 {d ? Number(sum.requests || 0).toLocaleString() : '—'} 次</div></div>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr><th>用户</th><th>角色</th><th>学院</th><th style={{ textAlign: 'right' }}>Prompt</th><th style={{ textAlign: 'right' }}>Completion</th><th style={{ textAlign: 'right' }}>合计 tokens</th><th style={{ textAlign: 'right' }}>请求数</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.userId}>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{r.nickname || r.username}<span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--p-t4)', fontFamily: 'ui-monospace,Menlo,monospace' }}>{r.username}</span></td>
+              <td>{ROLE_LABELS[r.role] || r.role}</td>
+              <td>{r.collegeName || '—'}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{Number(r.promptTokens || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right' }}>{Number(r.completionTokens || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right', fontWeight: 600 }}>{Number(r.totalTokens || 0).toLocaleString()}</td>
+              <td className="num" style={{ textAlign: 'right', color: 'var(--p-t4)' }}>{Number(r.requests || 0).toLocaleString()}</td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>该区间暂无 token 用量记录</td></tr>}
+        </tbody>
+      </table>
+      <div className="v2-tbl-foot">
+        <span>口径：自然日（MySQL CURDATE()）· 广场网关与工作台同表累加 · 上游不回 usage 时按字符×1.2 估算</span>
+        <Pager page={page} total={(d && d.total) || 0} size={PAGE_SIZE} onPage={setPage} />
+      </div>
+    </div>
   </>);
 }
 
