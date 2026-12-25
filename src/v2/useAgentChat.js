@@ -258,6 +258,16 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
   const ctx = ctxLevelOf(historyTokens, ctxLimit);
   const ctxPct = Math.round(ctx.ratio * 100);
 
+  // ---- 每日 token 配额：挂载/切换智能体时拉取，每次答完刷新（游客不纳管 → null 不显示）----
+  const [quota, setQuota] = useState(null);
+  const refreshQuota = () => {
+    const tk = localStorage.getItem('user_token');
+    if (!tk) { setQuota(null); return; }
+    fetch(`${API_BASE}/quota/me`, { headers: { Authorization: `Bearer ${tk}` } })
+      .then((r) => r.json()).then((j) => { if (j && j.code === 200) setQuota(j.data); }).catch(() => {});
+  };
+  useEffect(() => { refreshQuota(); }, [agent && agent.id]);
+
   const send = async (text) => {
     const content = (text ?? input).trim();
     if (!content || loading) return;
@@ -298,6 +308,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         const decoder = new TextDecoder('utf-8');
         let buf = ''; let acc = ''; let cites = null; let guideData = null; let jobsData = null; let logId = null;
         let ctxExceeded = false; // 服务端判定"本次内容过长"：气泡内渲染友好提示卡，不显示技术字眼
+        let quotaExceeded = false;
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -328,19 +339,22 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
               let m = '服务异常'; let code = '';
               try { const j = JSON.parse(data); m = j.message || m; code = j.code || ''; } catch {}
               if (code === 'context_exceeded') { ctxExceeded = true; }
+              else if (code === 'quota_exceeded') { quotaExceeded = true; }
               else throw new Error(m);
             }
           }
         }
-        if (ctxExceeded) {
-          // 兜底：仍被服务端判定超长 → 消息气泡内渲染友好提示卡（不写任何技术字眼）
-          mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, ctxError: true } : m)) }));
+        if (ctxExceeded || quotaExceeded) {
+          // 兜底：服务端判定超长/额度用完 → 气泡内友好提示卡（不写任何技术字眼）
+          mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, ctxError: ctxExceeded, quotaError: quotaExceeded } : m)) }));
           setLoading(false); setToolStatus('');
+          refreshQuota();
           return;
         }
         mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc || '（未检索到相关内容）', streaming: false, citations: cites, guide: guideData, jobs: jobsData, logId, feedback: null, note: cites && cites.length ? '依据：' + cites.length + ' 条知识库出处' : null } : m)) }));
         // 对话用量上报（真实统计，供洞察页近7天对话）
         fetch(`${API_BASE}/insight/track-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: agent.id }) }).catch(() => {});
+        refreshQuota();
       } catch (e) {
         mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: '查询失败：' + (e.message || '网络异常') + '，请稍后重试。', streaming: false } : m)) }));
       }
@@ -362,6 +376,12 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
         body: JSON.stringify({ model: gw, messages: [{ role: 'user', content }], stream: true }),
       });
       if (!resp.ok || !resp.body) {
+        if (resp.status === 429) {
+          mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: '', streaming: false, quotaError: true } : m)) }));
+          setLoading(false);
+          refreshQuota();
+          return;
+        }
         if (resp.status === 401 || resp.status === 403) {
           let reason = '当前账号无该数据查询权限';
           try { const j = await resp.json(); reason = j?.error?.message || reason; } catch {}
@@ -373,7 +393,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
       }
       const reader = resp.body.getReader();
       const decoder = new TextDecoder('utf-8');
-      let buf = ''; let acc = ''; let gwCtxExceeded = false;
+      let buf = ''; let acc = ''; let gwCtxExceeded = false; let gwQuotaExceeded = false;
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -389,6 +409,7 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
           else if (evt.type === 'error') {
             // 网关侧结构化错误：内容过长 → 气泡内友好提示卡；其余按原逻辑兜底
             if (evt.data?.code === 'context_exceeded') { gwCtxExceeded = true; break; }
+            if (evt.data?.code === 'quota_exceeded') { gwQuotaExceeded = true; break; }
             throw new Error(evt.data?.message || '服务异常');
           }
           else if (evt.type === 'text') {
@@ -397,16 +418,18 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
             mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: content2 } : m)) }));
           }
         }
-        if (gwCtxExceeded) break;
+        if (gwCtxExceeded || gwQuotaExceeded) break;
       }
-      if (gwCtxExceeded) {
-        mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, ctxError: true } : m)) }));
+      if (gwCtxExceeded || gwQuotaExceeded) {
+        mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, ctxError: gwCtxExceeded, quotaError: gwQuotaExceeded } : m)) }));
         setLoading(false); setToolStatus('');
+        refreshQuota();
         return;
       }
       mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: acc, streaming: false, note: '数据来源：学校数据中台 · 实时查询' } : m)) }));
       // 对话用量上报（真实统计，供洞察页近7天对话）
       fetch(`${API_BASE}/insight/track-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: agent.id }) }).catch(() => {});
+      refreshQuota();
     } catch (e) {
       mutate(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === genId ? { ...m, content: '查询失败：' + (e.message || '网络异常') + '，请稍后重试。', streaming: false } : m)) }));
     }
@@ -433,6 +456,8 @@ export function useAgentChat(agent, { user, onNeedLogin } = {}) {
     bottomRef,
     // 对话长度提示（一期）：三档级别 / 百分比 / 是否被发送前预检拦下
     ctxLimit, ctxLevel: ctx.level, ctxPct, ctxBlocked: blocked,
+    // 每日 token 配额：徽章数据 + 答完刷新
+    quota, refreshQuota,
   };
 }
 

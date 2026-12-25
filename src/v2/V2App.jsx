@@ -23,7 +23,7 @@ import { visibleAgentsFor, canUseAgent } from './simulator.js';
 import MobilePlaza from './MobilePlaza.jsx';
 import MobileChatPage from './MobileChatPage.jsx';
 import { useAgentChat } from './useAgentChat.js';
-import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard } from './ctxLimitUi.jsx';
+import { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard, QuotaTopBar, QuotaErrorCard } from './ctxLimitUi.jsx';
 import { marked } from 'marked';
 
 // marked：GFM 表格 + 换行分段；raw HTML 一律转义防注入（V1 CollegeQueryPage 同款）
@@ -596,7 +596,7 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
   const {
     convs, activeId, setActiveId, msgs, input, setInput, send, newChat, delConv, setMsgFeedback,
     loading, toolStatus, suggestions, phPool, phIdx, isRag, isEmp, isIndustry, gw, empProfile, currentModel, bottomRef,
-    ctxLevel, ctxPct, ctxBlocked,
+    ctxLevel, ctxPct, ctxBlocked, quota,
   } = useAgentChat(agent, { user, onNeedLogin });
   // 回答质量反馈（有用/没用）：匿名不可评，仅登录用户可提交一次
   const rateMessage = async (m, fb) => {
@@ -684,6 +684,8 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
         </div>
         {/* 对话内容较多（≥70% 可用长度）：顶部浅色细条提示，可继续也可新建对话 */}
         {ctxLevel === 'warn' && <CtxTopBar pct={ctxPct} />}
+        {/* 每日 token 额度徽章（登录用户；enabled=false 只显示用量） */}
+        {quota && <QuotaTopBar quota={quota} />}
         <div className="v2-chat-scroll" ref={scrollRef}>
           {isEmp && empProfile && <StudentProfileCard profile={empProfile} />}
           {msgs.map((m) => (
@@ -696,9 +698,10 @@ function ChatPage({ agent, onExit, onNeedLogin, user }) {
                   ? <div dangerouslySetInnerHTML={{ __html: escapeHtml2(m.content).replace(/\n/g, '<br>') }} />
                   : m.content
                     ? <div dangerouslySetInnerHTML={{ __html: renderMd(m.content, m.citations) }} onClick={jumpToCite} />
-                    : (m.ctxError ? null : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>)}
+                    : ((m.ctxError || m.quotaError) ? null : <div className="v2-loading-inline"><span className="v2-typing"><i></i><i></i><i></i></span>{toolStatus || '正在思考…'}</div>)}
                 {/* 兜底：服务端判定"本次内容过长"→ 气泡内友好提示卡（不显示任何技术字眼） */}
                 {m.sender === 'agent' && m.ctxError && <CtxErrorCard onNewChat={newChat} />}
+                {m.sender === 'agent' && m.quotaError && <QuotaErrorCard />}
                 {m.sender === 'agent' && !m.streaming && m.citations && m.citations.length > 0 && (
                   <div className="v2-cites">
                     <div className="v2-cites-t">原文引用（{m.citations.length}）</div>

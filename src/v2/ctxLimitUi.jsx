@@ -75,4 +75,41 @@ export function CtxErrorCard({ onNewChat }) {
   );
 }
 
-export default { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard };
+/** 今日 token 额度徽章条：enabled=false 只显示用量；unlimited 显示"不限"；≥90% 转黄预警。 */
+export function QuotaTopBar({ quota }) {
+  if (!quota) return null;
+  const { enabled, unlimited, limit, used, remaining } = quota;
+  const fmt = (n) => Number(n || 0).toLocaleString();
+  const pct = unlimited || !limit ? 0 : Math.min(100, Math.round((used / limit) * 100));
+  const warn = enabled && !unlimited && pct >= 90;
+  const text = unlimited
+    ? `今日已用 ${fmt(used)} tokens · 额度不限`
+    : enabled
+      ? `今日额度 剩 ${fmt(remaining)} / ${fmt(limit)} tokens`
+      : `今日已用 ${fmt(used)} tokens`;
+  return (
+    <div style={{
+      flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 6,
+      padding: '6px 12px', background: warn ? '#FFF7E6' : '#EFF4FF',
+      borderBottom: warn ? '1px solid #FFDFA6' : '1px solid #DDE7FB',
+      color: warn ? '#8A5B00' : '#3F5BA9', fontSize: 11.5, lineHeight: 1.5,
+    }}>
+      <span aria-hidden="true">ⓘ</span>
+      <span>{text}</span>
+    </div>
+  );
+}
+
+/** 服务端 quota_exceeded → 气泡内友好提示卡（与 CtxErrorCard 同款样式，不显示任何技术字眼）。 */
+export function QuotaErrorCard() {
+  return (
+    <div role="status" style={{
+      marginTop: 4, padding: '10px 12px', background: '#FFF7E6',
+      border: '1px solid #FFDFA6', borderRadius: 10, color: '#8A5B00', fontSize: 12.5, lineHeight: 1.7,
+    }}>
+      <div>今日对话额度已用完，明日 0 点恢复，如需加急请联系管理员。</div>
+    </div>
+  );
+}
+
+export default { CtxTopBar, CtxNearBar, CtxBlockCard, CtxErrorCard, QuotaTopBar, QuotaErrorCard };
