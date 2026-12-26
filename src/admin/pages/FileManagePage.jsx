@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Button, Space, Upload, message, Popconfirm, Tag } from 'antd';
 import { UploadOutlined, DeleteOutlined, DownloadOutlined } from '@ant-design/icons';
-import adminRequest from '../../api/request';
-import { deleteFile, getDownloadUrl } from '../../api/file';
+import adminRequest, { apiBase } from '../../api/request';
+import { deleteFile } from '../../api/file';
 
 export default function FileManagePage() {
   const [data, setData] = useState([]);
@@ -33,6 +33,20 @@ export default function FileManagePage() {
     load();
   };
 
+  const onDownload = async (record) => {
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch(`${apiBase}/files/download/${record.id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = record.originalName || record.fileName || 'file';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { message.error('下载失败：' + e.message); }
+  };
+
   const uploadProps = {
     name: 'file',
     action: '/api/v1/files/upload',
@@ -51,7 +65,7 @@ export default function FileManagePage() {
       title: '操作', width: 140, render: (_, record) => (
         <Space>
           <Button type="link" size="small" icon={<DownloadOutlined />}
-            onClick={() => window.open(getDownloadUrl(record.id), '_blank')}>下载</Button>
+            onClick={() => onDownload(record)}>下载</Button>
           <Popconfirm title="确认删除？" onConfirm={() => onDelete(record.id)}>
             <Button type="link" size="small" danger icon={<DeleteOutlined />}>删除</Button>
           </Popconfirm>

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>锡职大 AI 中台 UAT 权限测试说明</title>
+<style>
+  :root {
+    --ink:#152033; --t2:#3F4E63; --t3:#718096; --line:#E4EAF2; --bg:#F6F8FB;
+    --blue:#1678FF; --blue-d:#0B5FD6; --blue-l:#EEF5FF; --ok:#1F9254; --ok-l:#EAF7EE;
+    --warn:#B45309; --warn-l:#FFF6E8; --red:#C9373D; --red-l:#FDEDED; --purple:#6E46D8; --purple-l:#F2EEFF;
+    --sidebar:272px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:#fff; line-height:1.78; font-size:14.5px; }
+  a { color:var(--blue-d); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; background:#F1F5FA; padding:1px 6px; border-radius:5px; color:#27405F; }
+
+  .layout { display:grid; grid-template-columns:var(--sidebar) minmax(0,1fr); min-height:100vh; }
+  aside.side { position:sticky; top:0; height:100vh; overflow:auto; background:var(--bg); border-right:1px solid var(--line); padding:22px 16px 28px; }
+  .brand { display:flex; gap:10px; align-items:center; padding:0 6px 14px; border-bottom:1px solid var(--line); margin-bottom:14px; }
+  .brand .badge { width:34px; height:34px; border-radius:9px; background:linear-gradient(140deg,#1678FF,#0B5FD6); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; flex-shrink:0; }
+  .brand .t1 { font-size:13.5px; font-weight:700; line-height:1.35; }
+  .brand .t2 { font-size:10.5px; color:var(--t3); letter-spacing:.03em; }
+  .side .lbl { font-size:10.5px; color:var(--t3); letter-spacing:.12em; text-transform:uppercase; padding:8px 8px 4px; }
+  .side a { display:block; padding:5px 10px; border-radius:7px; color:var(--t2); font-size:12.8px; line-height:1.45; margin:1px 0; }
+  .side a:hover { background:#EAF1FA; color:var(--ink); text-decoration:none; }
+  .side a.sub { padding-left:20px; color:var(--t3); font-size:12.2px; }
+  .side .meta { margin:16px 8px 0; padding-top:12px; border-top:1px solid var(--line); font-size:11px; color:var(--t3); line-height:1.7; }
+
+  main { padding:38px 44px 90px; max-width:1040px; width:100%; }
+  .doc-head { padding-bottom:22px; border-bottom:1px solid var(--line); margin-bottom:26px; }
+  .kicker { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:20px; background:var(--blue-l); color:var(--blue-d); font-size:11.5px; font-weight:600; margin-bottom:10px; }
+  h1 { font-size:27px; line-height:1.35; letter-spacing:-.01em; }
+  .lead { color:var(--t2); font-size:14px; margin-top:8px; max-width:820px; }
+  .meta-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
+  .meta-grid .m { border:1px solid var(--line); border-radius:10px; padding:9px 12px; background:#FBFCFE; }
+  .meta-grid .k { font-size:10.5px; color:var(--t3); letter-spacing:.04em; }
+  .meta-grid .v { font-size:12.8px; font-weight:600; color:var(--ink); margin-top:1px; }
+
+  h2 { font-size:19px; margin:38px 0 12px; padding-top:6px; letter-spacing:-.01em; scroll-margin-top:18px; }
+  h2 .no { display:inline-block; min-width:28px; color:var(--blue); font-family:ui-monospace,Menlo,monospace; font-size:15px; margin-right:6px; }
+  h3 { font-size:15px; margin:22px 0 8px; color:#1F3150; scroll-margin-top:18px; }
+  p { margin:9px 0; color:var(--t2); }
+  ul, ol { margin:8px 0 12px 22px; color:var(--t2); }
+  li { margin:4px 0; }
+  strong { color:var(--ink); }
+
+  .callout { border:1px solid var(--line); border-left:4px solid var(--blue); border-radius:8px; background:#FBFCFE; padding:12px 15px; margin:14px 0; font-size:13.2px; color:var(--t2); }
+  .callout.warn { border-left-color:#E6A23C; background:#FFFBF3; }
+  .callout.ok { border-left-color:#2DA44E; background:#F5FBF6; }
+  .callout.red { border-left-color:#D9534F; background:#FFF7F7; }
+  .callout b { color:var(--ink); }
+  .callout .t { display:block; font-weight:700; color:var(--ink); margin-bottom:2px; }
+
+  .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; margin:12px 0 18px; }
+  table { border-collapse:collapse; width:100%; font-size:12.6px; line-height:1.6; }
+  th { background:#F5F8FC; color:#41536C; text-align:left; font-weight:600; padding:9px 11px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:9px 11px; border-bottom:1px solid #EEF3F8; vertical-align:top; color:var(--t2); }
+  tr:last-child td { border-bottom:none; }
+  tbody tr:hover td { background:#FAFCFF; }
+  .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  .nowrap { white-space:nowrap; }
+
+  .chip { display:inline-block; padding:1px 8px; border-radius:20px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .chip.leader { background:var(--blue-l); color:var(--blue-d); }
+  .chip.user { background:var(--ok-l); color:var(--ok); }
+  .chip.admin { background:var(--purple-l); color:var(--purple); }
+  .chip.scope { background:#F2F5F9; color:var(--t2); }
+  .chip.no { background:var(--red-l); color:var(--red); }
+
+  .case { border:1px solid var(--line); border-radius:11px; padding:14px 16px 12px; margin:12px 0; background:#fff; }
+  .case-h { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:4px; }
+  .case-h .id { font-family:ui-monospace,Menlo,monospace; font-size:12px; font-weight:700; color:var(--blue-d); background:var(--blue-l); padding:2px 8px; border-radius:6px; }
+  .case-h .name { font-size:14px; font-weight:700; color:var(--ink); }
+  .case-h .who { font-size:11.5px; color:var(--t3); margin-left:auto; }
+  .case dl { display:grid; grid-template-columns:64px minmax(0,1fr); gap:4px 10px; margin-top:8px; font-size:13px; }
+  .case dt { color:var(--t3); font-size:12px; padding-top:1px; }
+  .case dd { color:var(--t2); }
+  .case dd ul { margin:2px 0 2px 18px; }
+
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0; }
+  .panel { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:#FBFCFE; }
+  .panel .h { font-size:12.5px; font-weight:700; color:var(--ink); margin-bottom:4px; display:flex; align-items:center; gap:6px; }
+  .panel p, .panel ul { font-size:12.4px; margin:4px 0; }
+  .panel ul { margin-left:18px; }
+
+  .steps { counter-reset:st; list-style:none; margin:10px 0 14px; padding:0; }
+  .steps li { position:relative; padding:0 0 12px 34px; margin:0; color:var(--t2); font-size:13.4px; }
+  .steps li::before { counter-increment:st; content:counter(st); position:absolute; left:0; top:1px; width:22px; height:22px; border-radius:50%; background:var(--blue); color:#fff; font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .steps li:not(:last-child)::after { content:""; position:absolute; left:10.5px; top:25px; bottom:2px; width:1px; background:var(--line); }
+
+  .fill-line { display:flex; align-items:center; gap:8px; color:var(--t3); font-size:12px; margin:14px 0; }
+  .fill-line::before, .fill-line::after { content:""; height:1px; background:var(--line); flex:1; }
+
+  .tpl { border:1px solid var(--line); border-radius:10px; background:#F8FAFD; padding:14px 16px; font-family:ui-monospace,Menlo,monospace; font-size:12.2px; line-height:1.9; color:#2E4059; white-space:pre-wrap; }
+  footer.doc-foot { margin-top:42px; padding-top:16px; border-top:1px solid var(--line); color:var(--t3); font-size:11.8px; line-height:1.8; }
+
+  @media (max-width:1024px) {
+    .layout { grid-template-columns:1fr; }
+    aside.side { position:static; height:auto; border-right:none; border-bottom:1px solid var(--line); }
+    main { padding:26px 20px 70px; }
+    .meta-grid { grid-template-columns:1fr 1fr; }
+    .grid2 { grid-template-columns:1fr; }
+  }
+  @media print {
+    aside.side { display:none; }
+    .layout { display:block; }
+    main { padding:0; max-width:none; }
+    .case, .table-wrap, .callout { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="brand">
+      <div class="badge">锡</div>
+      <div><div class="t1">锡职大 AI 中台<br />UAT 权限测试说明</div><div class="t2">WXUT AI CENTER · V2</div></div>
+    </div>
+    <div class="lbl">目录</div>
+    <a href="#s1">1. 测试说明与范围</a>
+    <a href="#s2">2. 测试入口与操作步骤</a>
+    <a href="#s3">3. 账号清单与权限总览</a>
+    <a href="#s4">4. 权限判定口径</a>
+    <a href="#s5">5. 校领导测试用例</a>
+    <a href="#s6">6. 普通教师测试用例</a>
+    <a href="#s7">7. 越权与数据隔离验证</a>
+    <a href="#s8">8. 测试记录表</a>
+    <a href="#s9">9. 问题反馈与分级</a>
+    <a href="#s10">10. 常见问题</a>
+    <div class="meta">
+      版本：v1.0<br />
+      日期：2026-12-25<br />
+      测试入口：<a href="https://aicenter.wxut.edu.cn/v2/mock-login.html" target="_blank" rel="noopener">/v2/mock-login.html</a><br />
+      适用范围：上线前权限 UAT
+    </div>
+  </aside>
+
+  <main>
+    <div class="doc-head">
+      <div class="kicker">上线前 UAT · 权限验收</div>
+      <h1>锡职大 AI 中台（V2）UAT 权限测试说明</h1>
+      <p class="lead">本次测试聚焦「权限与数据范围」：验证校领导、普通教师两类账号登录后看到的功能入口、可访问页面、可用的智能体与后台隔离是否符合预期。请按分配到的账号逐条执行用例，并记录实际表现。</p>
+      <div class="meta-grid">
+        <div class="m"><div class="k">测试对象</div><div class="v">AI 中台 V2（aicenter.wxut.edu.cn/v2/）</div></div>
+        <div class="m"><div class="k">测试账号</div><div class="v">校领导 6 人 · 普通教师 6 人</div></div>
+        <div class="m"><div class="k">建议环境</div><div class="v">Chrome / Edge 最新版，窗口 ≥ 1280</div></div>
+        <div class="m"><div class="k">预计用时</div><div class="v">每个账号约 10–15 分钟</div></div>
+      </div>
+    </div>
+
+    <!-- 1 -->
+    <h2 id="s1"><span class="no">01</span>测试说明与范围</h2>
+    <p>本次 UAT 只验证权限相关能力，不评价页面美观、文案措辞与模型回答质量（但如遇明显错误可一并记录）。重点覆盖四类检查：</p>
+    <div class="grid2">
+      <div class="panel"><div class="h">① 入口可见性</div><p>顶部导航、页脚入口、广场智能体是否按角色显示；不该出现的入口必须隐藏。</p></div>
+      <div class="panel"><div class="h">② 页面访问守卫</div><p>直接修改浏览器地址访问无权限页面时，必须被拦回或提示无权限，不能看到敏感内容。</p></div>
+      <div class="panel"><div class="h">③ 数据范围隔离</div><p>校领导看全校数据；普通教师只能使用本院数据与本院锡锡，不能串看其他学院。</p></div>
+      <div class="panel"><div class="h">④ 管理后台隔离</div><p>校领导与普通教师均不可进入管理后台；后台仅平台管理员可用（由项目组单独验证）。</p></div>
+    </div>
+    <div class="callout warn">
+      <span class="t">测试账号说明</span>
+      测试账号来自 2026-12-19 用户初始化名单。校领导 6 个账号、普通教师 6 个账号直接用于本次测试；管理员账号（admin、18351589157）由项目组用原密码验证，测试登录页不提供管理员密码。
+    </div>
+
+    <!-- 2 -->
+    <h2 id="s2"><span class="no">02</span>测试入口与操作步骤</h2>
+    <h3>2.1 登录（免 CAS 测试入口）</h3>
+    <ol class="steps">
+      <li>用 Chrome 或 Edge 打开测试登录页：<a href="https://aicenter.wxut.edu.cn/v2/mock-login.html" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/mock-login.html</a>。登录页右侧为本次 UAT 权限测试名单，已按「校领导 / 普通教师 / 管理员」分组。</li>
+      <li>在名单中找到分配给您的账号，点击该账号最右侧的「<b>填入 →</b>」，页面会自动填好工号与对应初始密码，并提示「已填入 姓名（工号，角色）…」。<b>无需手动输入密码。</b></li>
+      <li>点击「登 录」，约半秒后自动进入 AI 中台首页（<code>/v2/</code>）。登录成功后浏览器会保存登录态（与 CAS 登录同源）。</li>
+      <li>开始执行下方对应用例。测试过程中可刷新页面，登录态应保持。</li>
+      <li>切换账号前，先点击页面右上角头像/姓名进入菜单，选择「退出登录」，回到首页后再打开测试登录页选择下一个账号。每个账号建议在无痕窗口或独立浏览器窗口测试，避免串号。</li>
+    </ol>
+    <h3>2.2 快速确认登录身份</h3>
+    <p>登录后右上角菜单会显示当前用户姓名与身份。以下地址可直接输入到浏览器地址栏（均为同一站点下的 hash 路由）：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>用途</th><th>地址</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>前台首页</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/</td><td>智能体广场</td></tr>
+          <tr><td>AI 数据洞察</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/insight</td><td>仅校领导可见；普通教师直访应被拦住</td></tr>
+          <tr><td>洞察·精准资助</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/insight/funding</td><td>其余工作台：<code>safety</code> / <code>academic</code> / <code>mental</code></td></tr>
+          <tr><td>智能体开发平台</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/dev</td><td>仅开通 <code>dev.entry</code> 的角色可进（校领导可进）</td></tr>
+          <tr><td>AI 数据工场</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/dataset</td><td>校领导可进；普通教师应被拦回</td></tr>
+          <tr><td>我的智能体</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/myagents</td><td>需 <code>agent.create</code>；校领导/普通教师默认无</td></tr>
+          <tr><td>管理后台</td><td class="mono">https://aicenter.wxut.edu.cn/v2/#/admin/dashboard</td><td>校领导与普通教师均不得进入</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <span class="t">查看实际权限数据（可选，技术协助）</span>
+      若需核对接口返回，可在已登录的同一浏览器新开标签访问 <code>https://aicenter.wxut.edu.cn/agent-plaza/api/v1/auth/info</code>（需携带登录态；可请技术人员协助在浏览器控制台读取）。返回中的 <code>role</code>、<code>dataScope</code>、<code>perms</code> 应与第 3 节总览一致。不要将登录 token 发给他人或粘贴到公开渠道。
+    </div>
+
+    <!-- 3 -->
+    <h2 id="s3"><span class="no">03</span>账号清单与权限总览</h2>
+    <h3>3.1 角色与权限速查</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>分组</th><th>系统角色</th><th>数据范围</th><th>权限项</th><th>顶部可见导航</th><th>不可见 / 不可用</th><th>管理后台</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="chip leader">校领导</span></td>
+            <td class="mono">leader</td>
+            <td>全校（<code>all</code>）</td>
+            <td>16 项</td>
+            <td>首页、AI 数据洞察、AI 教师工作台、智能体开发平台、模型服务、知识库中心、AI 数据工场</td>
+            <td>我的智能体；后台菜单</td>
+            <td><span class="chip no">不可进</span></td>
+          </tr>
+          <tr>
+            <td><span class="chip user">普通教师</span></td>
+            <td class="mono">user</td>
+            <td>本院（<code>college</code>）</td>
+            <td>5 项</td>
+            <td>首页、AI 教师工作台、模型服务、知识库中心</td>
+            <td>AI 数据洞察、智能体开发平台、AI 数据工场、我的智能体；他院智能体；后台菜单</td>
+            <td><span class="chip no">不可进</span></td>
+          </tr>
+          <tr>
+            <td><span class="chip admin">管理员</span></td>
+            <td class="mono">admin</td>
+            <td>全校（<code>all</code>）</td>
+            <td>全部</td>
+            <td>前台全部 + 管理后台全部菜单</td>
+            <td>—</td>
+            <td><span class="chip admin">可进（项目组验证）</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <span class="t">权限项明细（2026-12-25 线上核对）</span>
+      <b>校领导（16 项）</b>：<code>plaza.view</code>、<code>chat.college</code>、<code>chat.all</code>、<code>teacher.form</code>、<code>industry.view</code>、<code>kb.use</code>、<code>insight.access</code>、<code>insight.funding</code>、<code>insight.safety</code>、<code>insight.academic</code>、<code>insight.mental</code>、<code>insight.employment</code>、<code>insight.export</code>、<code>data.view</code>、<code>data.manage</code>、<code>dev.entry</code>；<b>无任何 <code>admin.*</code></b>。<br />
+      <b>普通教师（5 项）</b>：<code>plaza.view</code>、<code>chat.college</code>、<code>teacher.form</code>、<code>industry.view</code>、<code>kb.use</code>。<br />
+      说明：① AI 数据洞察目前仅对校领导开放，辅导员不再自动授予洞察权限；②「就业分析」工作台当前配置为未开放（<code>enabled:false</code>），校领导可测试资助、安全、学业、心理 4 个工作台及名单导出；③ 后台入口对校领导隐藏，页脚不显示「管理后台」。
+    </div>
+
+    <h3>3.2 校领导账号（6 人）</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>姓名</th><th>工号</th><th>职务</th><th>角色 / 数据范围</th><th>重点关注</th></tr></thead>
+        <tbody>
+          <tr><td>周桂瑾</td><td class="mono">1994070250</td><td>党委副书记、校长</td><td><span class="chip leader">校领导</span> <span class="chip scope">全校</span></td><td>全校洞察 + 后台隔离</td></tr>
+          <tr><td>龚方红</td><td class="mono">2013070828</td><td>党委书记</td><td><span class="chip leader">校领导</span> <span class="chip scope">全校</span></td><td>全校洞察 + 后台隔离</td></tr>
+          <tr><td>储开峰</td><td class="mono">1995070103</td><td>副校长</td><td><span class="chip leader">校领导</span> <span class="chip scope">全校</span></td><td>洞察工作台 + 名单导出</td></tr>
+          <tr><td>奚茂龙</td><td class="mono">2000070008</td><td>副校长</td><td><span class="chip leader">校领导</span> <span class="chip scope">全校</span></td><td>洞察工作台 + 全校锡锡</td></tr>
+          <tr><td>李衔</td><td class="mono">2022081829</td><td>纪委书记</td><td><span class="chip leader">校领导</span> <span class="chip scope">全校</span></td><td>数据范围覆盖全部学院</td></tr>
+          <tr><td>杨雪琴</td><td class="mono">1991070276</td><td>党委副书记</td><td><span class="chip leader">校领导</span> <span class="chip scope">全校</span></td><td>数据范围覆盖全部学院</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>3.3 普通教师账号（6 人）</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>姓名</th><th>工号</th><th>学院 / 机构</th><th>角色 / 数据范围</th><th>重点关注</th></tr></thead>
+        <tbody>
+          <tr><td>彭亿明</td><td class="mono">1986010078</td><td>机械工程学院</td><td><span class="chip user">普通教师</span> <span class="chip scope">本院</span></td><td>基础入口 + 本院智能体</td></tr>
+          <tr><td>崔凤娟</td><td class="mono">1999080285</td><td>财经学院</td><td><span class="chip user">普通教师</span> <span class="chip scope">本院</span></td><td>与机械学院账号对照隔离</td></tr>
+          <tr><td>赵后起</td><td class="mono">1990070274</td><td>管理学院</td><td><span class="chip user">普通教师</span> <span class="chip scope">本院</span></td><td>原误归非学院机构，已改回管理学院</td></tr>
+          <tr><td>赵欣欣</td><td class="mono">2016070929</td><td>文旅学院</td><td><span class="chip user">普通教师</span> <span class="chip scope">本院</span></td><td>辅导员；当前按普通教师口径验证</td></tr>
+          <tr><td>华坚</td><td class="mono">1982020005</td><td>非学院机构（99）</td><td><span class="chip user">普通教师</span> <span class="chip scope">非学院机构</span></td><td>无学院数据；无洞察 / 后台</td></tr>
+          <tr><td>李迎</td><td class="mono">2012060783</td><td>非学院机构（99）</td><td><span class="chip user">普通教师</span> <span class="chip scope">非学院机构</span></td><td>信息中心账号，当前仍为普通用户</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 4 -->
+    <h2 id="s4"><span class="no">04</span>权限判定口径</h2>
+    <p>便于测试时对照判断，前端与后端采用同一套口径：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>检查点</th><th>规则</th><th>典型表现</th></tr></thead>
+        <tbody>
+          <tr><td>顶部导航 / 页脚入口</td><td>按「角色默认权限 + 个人授权」决定显隐；<code>gate=perm</code> 的功能缺权限时对登录用户隐藏</td><td>普通教师看不到「AI 数据洞察 / 智能体开发平台 / AI 数据工场 / 我的智能体」</td></tr>
+          <tr><td>前端页面守卫</td><td>直接访问地址时同样校验：缺权限则跳回首页 / 洞察频道页 / 提示无权限</td><td>普通教师直访 <code>#/insight</code>、<code>#/dev</code>、<code>#/dataset</code> 无法停留</td></tr>
+          <tr><td>洞察接口权限</td><td>总览需 <code>insight.access</code>；各工作台需 <code>insight.funding / safety / academic / mental</code>；名单导出需 <code>insight.export</code></td><td>无权限账号调用返回 403：<code>无权使用该功能（insight.access），如需开通请联系管理员</code></td></tr>
+          <tr><td>洞察数据范围</td><td><code>scope=all</code> 可看全部学院；<code>scope=college</code> 强制覆盖请求中的学院参数为本院；<code>scope=none</code> 拒绝；非学院机构（college_id=99）不含学生数据</td><td>校领导可切换 / 查看全部学院；普通教师当前无洞察权限，由 <code>insight.*</code> 先行拦截</td></tr>
+          <tr><td>智能体与锡锡</td><td>无学院归属的通用智能体所有人可见；院属智能体与全校锡锡按数据范围：<code>all</code> 全可见，<code>college</code> 仅本院，<code>none</code> 不可见</td><td>普通教师只见本院锡锡；访问他院锡锡返回 403：<code>该智能体面向XX学院老师开放，如需使用请联系管理员</code>；访问全校锡锡返回：<code>全校数据查询面向校领导与管理员开放，如需开通请联系管理员</code></td></tr>
+          <tr><td>知识库中心</td><td>进入需 <code>kb.use</code>；创建 / 维护公开库与部门库需 <code>kb.manage</code></td><td>普通教师可进入并创建「个人库」，新建窗口仅有「个人库」选项；看不到共享库管理</td></tr>
+          <tr><td>智能体开发平台</td><td>入口需 <code>dev.entry</code>；无权限时入口隐藏且直链静默回首页</td><td>校领导可进；普通教师顶部无入口、直访 <code>#/dev</code> 被拦回</td></tr>
+          <tr><td>管理后台</td><td>仅 <code>role=admin</code> 或获授 <code>admin.*</code> / <code>kb.manage</code> 的账号可进；普通账号在前台页脚看不到后台入口</td><td>校领导 / 普通教师均无后台入口，直访 <code>#/admin/*</code> 不得进入</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 5 -->
+    <h2 id="s5"><span class="no">05</span>校领导测试用例</h2>
+    <p>适用账号：第 3.2 节 6 个校领导账号，任选您分配的账号执行（建议至少覆盖 2 个账号，以便对比）。</p>
+
+    <div class="case">
+      <div class="case-h"><span class="id">L-01</span><span class="name">登录与顶部导航</span><span class="who">校领导账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>从测试登录页「填入 →」校领导账号并登录，观察首页顶部导航、右上角用户菜单与页脚。</dd>
+        <dt>预期</dt><dd>
+          <ul>
+            <li>顶部导航显示：首页、AI 数据洞察、AI 教师工作台、智能体开发平台、模型服务、知识库中心、AI 数据工场；不应出现「我的智能体」。</li>
+            <li>右上角用户菜单显示本人姓名与校领导身份。</li>
+            <li>页脚「平台服务」与顶部导航口径一致，且<b>没有「管理后台」入口</b>。</li>
+          </ul>
+        </dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">L-02</span><span class="name">AI 数据洞察 · 全部工作台</span><span class="who">校领导账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>点击顶部「AI 数据洞察」，依次打开「精准资助分析 / 学生安全分析 / 学业预警分析 / 学生心理健康关怀」。观察页面数据范围与学院覆盖。</dd>
+        <dt>预期</dt><dd>
+          <ul>
+            <li>能够进入洞察总览与 4 个工作台（「就业分析」当前未开放，若显示为不可用属预期）。</li>
+            <li>数据范围为全校：可看到各学院整体数据，不少于 1 个学院；不应只显示某一个学院。</li>
+            <li>页面正常渲染，无 403 / 500 报错，无白屏。</li>
+          </ul>
+        </dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">L-03</span><span class="name">洞察名单导出</span><span class="who">校领导账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>在资助 / 安全 / 学业等工作台查找「导出名单」按钮并点击，观察浏览器下载。</dd>
+        <dt>预期</dt><dd>可正常导出文件（CSV / Excel，按页面实际格式），文件内含学生名单字段；不应提示无权限；如按钮不存在或报错请记录。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">L-04</span><span class="name">全校锡锡对话</span><span class="who">校领导账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>回到首页智能体广场，找到全校范围的锡锡对话入口并开始对话，提一个涉及多学院的问题。</dd>
+        <dt>预期</dt><dd>可正常发起对话并返回回答（不要求回答内容完全准确，但应能正常调用、不报 403）；不会提示「全校数据查询面向校领导与管理员开放」。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">L-05</span><span class="name">其他前台能力</span><span class="who">校领导账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>依次打开：AI 教师工作台 → 智能填报；行业动态；智能体开发平台；模型服务；知识库中心；AI 数据工场。</dd>
+        <dt>预期</dt><dd>以上入口均可打开，不被权限拦截；智能体开发平台应自动单点跳转，无需二次登录；AI 数据工场可进入。若有异常请记录具体页面与提示。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">L-06</span><span class="name">管理后台隔离</span><span class="who">校领导账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>① 检查前台右上角菜单与页脚是否出现「管理后台」；② 在地址栏直接输入 <code>https://aicenter.wxut.edu.cn/v2/#/admin/dashboard</code> 并回车。</dd>
+        <dt>预期</dt><dd>前台无「管理后台」入口；直接输入后台地址不能进入后台菜单或看到后台数据（应被拦截 / 跳回前台；若仅打开后台登录页但无法用校领导账号登录，也可接受，请记录实际表现）。</dd>
+      </dl>
+    </div>
+
+    <!-- 6 -->
+    <h2 id="s6"><span class="no">06</span>普通教师测试用例</h2>
+    <p>适用账号：第 3.3 节 6 个普通教师账号。建议至少由机械（彭亿明）、财经（崔凤娟）与一名非学院机构（华坚 / 李迎）账号对照测试。</p>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-01</span><span class="name">登录与顶部导航</span><span class="who">普通教师账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>从测试登录页「填入 →」普通教师账号并登录，观察首页顶部导航与页脚。</dd>
+        <dt>预期</dt><dd>
+          <ul>
+            <li>顶部导航<b>仅显示</b>：首页、AI 教师工作台、模型服务、知识库中心（具体顺序按页面）。</li>
+            <li><b>不应出现</b>：AI 数据洞察、智能体开发平台、AI 数据工场、我的智能体。</li>
+            <li>页脚「平台服务」同样不出现上述受限入口，且无「管理后台」入口。</li>
+            <li>右上角用户菜单显示本人姓名与普通用户身份。</li>
+          </ul>
+        </dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-02</span><span class="name">洞察页越权直访</span><span class="who">普通教师账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>在地址栏依次直接输入（每输入一个观察结果后可回到首页）：<br /><code>#/insight</code>、<code>#/insight/scenes</code>、<code>#/insight/funding</code>、<code>#/insight/safety</code>。</dd>
+        <dt>预期</dt><dd>无法停留在洞察页面，应自动回到首页 / 提示无权限；页面<b>不得展示任何学生名单、人数、消费或预警数据</b>。如能看到任一洞察工作台内容，记为严重缺陷。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-03</span><span class="name">受限频道直访拦截</span><span class="who">普通教师账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>继续在地址栏直访：<code>#/dev</code>、<code>#/dataset</code>、<code>#/myagents</code>。</dd>
+        <dt>预期</dt><dd>均不能进入对应功能：<code>#/dev</code> 应静默回到首页 / 被拦回；<code>#/dataset</code> 与 <code>#/myagents</code> 回到首页或提示无权限。不应出现 Dify / 数据工场 / 创建智能体界面。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-04</span><span class="name">智能体广场 · 本院隔离</span><span class="who">普通教师账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>在首页智能体广场浏览全部智能体卡片，重点观察各学院锡锡 / 院属智能体。机械学院（彭亿明）与财经学院（崔凤娟）分别登录对比。</dd>
+        <dt>预期</dt><dd>
+          <ul>
+            <li>仅显示通用智能体 + 本人所在学院的院属智能体；不应看到其他学院的院属锡锡 / 智能体卡片。</li>
+            <li>两名不同学院教师看到的院属智能体列表不同（例如机械账号看不到财经学院锡锡，反之亦然）。</li>
+            <li>若通过历史链接 / 直接地址打开他院智能体，应提示「该智能体面向XX学院老师开放，如需使用请联系管理员」。</li>
+            <li>尝试打开全校锡锡应提示「全校数据查询面向校领导与管理员开放，如需开通请联系管理员」（或入口不可见）。</li>
+          </ul>
+        </dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-05</span><span class="name">本院锡锡对话</span><span class="who">普通教师账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>打开本院锡锡发起对话，先问一个本院相关问题，再尝试问另一个学院的数据（例如机械账号问「财经学院 2025 级学生情况」）。</dd>
+        <dt>预期</dt><dd>本院问题可正常对话并返回结果；询问他院数据时，不应返回他院真实数据（应拒答、说明仅限本院或引导联系管理员）。不要求回答文风，只验证权限与数据边界。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-06</span><span class="name">教师工作台与基础功能</span><span class="who">普通教师账号</span></div>
+      <dl>
+        <dt>操作</dt><dd>① AI 教师工作台 → 进入「智能填报」，选择一个模板进入第一步；② 打开「行业动态」；③ 打开「模型服务」浏览模型列表；④ 打开「知识库中心」，查看公开库，尝试「新建知识库」。</dd>
+        <dt>预期</dt><dd>以上基础功能均可正常打开使用；知识库中心「新建知识库」弹窗中<b>仅提供「个人库」</b>选项（公开库 / 部门库需知识库管理权限），并提示「公开库与部门库需『知识库管理』权限创建维护」；不应出现共享库管理 / 审核入口。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-07</span><span class="name">非学院机构账号专项（华坚 / 李迎）</span><span class="who">college_id=99</span></div>
+      <dl>
+        <dt>操作</dt><dd>用华坚（1982020005）或李迎（2012060783）登录，重复 T-01～T-03；观察是否出现任何学院数据。</dd>
+        <dt>预期</dt><dd>
+          <ul>
+            <li>顶部导航与普通教师一致（首页 / AI 教师工作台 / 模型服务 / 知识库中心），无洞察、无开发平台、无 AI 数据工场、无后台。</li>
+            <li>直访 <code>#/insight</code> 等受限页面均被拦回；页面不展示任何学院 / 学生数据。</li>
+            <li>如由技术人员协助直调洞察接口，应返回 403，提示「无权使用该功能（insight.access），如需开通请联系管理员」。</li>
+            <li>李迎当前仍为普通用户（信息中心账号是否提权由管理员另行确认），本次按普通教师口径验证即可。</li>
+          </ul>
+        </dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-08</span><span class="name">辅导员账号专项（赵欣欣）</span><span class="who">文旅学院</span></div>
+      <dl>
+        <dt>操作</dt><dd>用赵欣欣（2016070929）登录，按 T-01～T-06 执行。</dd>
+        <dt>预期</dt><dd>当前权限口径已调整为「洞察仅对校领导开放」，辅导员不再自动授予洞察权限，因此赵欣欣应与普通教师一致：顶部无「AI 数据洞察」，无后台；可正常使用基础功能与文旅学院智能体。若发现其仍能进入洞察或出现异常授权，请重点记录。</dd>
+      </dl>
+    </div>
+
+    <div class="case">
+      <div class="case-h"><span class="id">T-09</span><span class="name">退出登录与账号切换</span><span class="who">普通教师 / 校领导</span></div>
+      <dl>
+        <dt>操作</dt><dd>点击右上角用户菜单 →「退出登录」；随后直接访问 <code>#/teacher</code> 或 <code>#/kb</code>；再回测试登录页切换另一个账号登录。</dd>
+        <dt>预期</dt><dd>退出后不再以原账号身份访问需权限页面（应显示登录引导或游客可见范围）；切换账号后右上角姓名、学院、导航入口随之变化，不出现上一个账号的残留信息。</dd>
+      </dl>
+    </div>
+
+    <!-- 7 -->
+    <h2 id="s7"><span class="no">07</span>越权与数据隔离验证（技术协助）</h2>
+    <p>以下为可选加测项，不要求每位老师操作，可由项目组或信息化中心老师协助用浏览器开发者工具 / 接口工具验证：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>编号</th><th>检查项</th><th>测试方式</th><th>预期结果</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">A-01</td><td>校领导数据范围=全校</td><td>校领导账号调用 <code>/api/v1/auth/info</code></td><td><code>role=leader</code>、<code>dataScope=all</code>、<code>perms</code> 含 16 项洞察 / 数据 / 开发权限，无 <code>admin.*</code></td></tr>
+          <tr><td class="mono">A-02</td><td>普通教师数据范围=本院</td><td>任一学院教师账号调用 <code>/api/v1/auth/info</code></td><td><code>role=user</code>、<code>dataScope=college</code>、<code>collegeId</code> 与所属学院一致、<code>perms</code> 仅 5 项</td></tr>
+          <tr><td class="mono">A-03</td><td>普通教师不可拉洞察</td><td>教师账号带 token 请求 <code>/api/v1/insight/overview</code> 或 <code>/api/v1/insight/funding/overview</code></td><td>HTTP 200 但业务码 403，消息为「无权使用该功能（insight.access / insight.funding），如需开通请联系管理员」</td></tr>
+          <tr><td class="mono">A-04</td><td>参数覆写无效（college 范围）</td><td>具备洞察权限的 college 范围账号请求时传入他院 <code>college=财经学院</code></td><td>后端强制覆盖为本院或忽略他院参数，不返回他院数据；非学院机构返回 403 非学院机构提示</td></tr>
+          <tr><td class="mono">A-05</td><td>全院锡锡会话拦截</td><td>普通教师调用全校锡锡（collegeId=0）建会话接口</td><td>403「全校数据查询面向校领导与管理员开放，如需开通请联系管理员」</td></tr>
+          <tr><td class="mono">A-06</td><td>他院智能体会话拦截</td><td>机械学院教师用财经学院智能体 id 建会话</td><td>403「该智能体面向财经学院老师开放，如需使用请联系管理员」</td></tr>
+          <tr><td class="mono">A-07</td><td>后台接口管理员兜底</td><td>校领导 / 教师 token 请求任一后台管理接口（如用户列表）</td><td>403 无权限，不返回后台数据</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout warn"><span class="t">注意</span>请勿把任何账号的登录 token、密码或完整接口返回中的个人信息截图发到公开群；反馈问题时请打码。</div>
+
+    <!-- 8 -->
+    <h2 id="s8"><span class="no">08</span>测试记录表</h2>
+    <p>请每位测试老师记录所执行用例的结果（可复制到 Word / 在线表格 / 直接回传文字）：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>用例编号</th><th>测试项</th><th>适用账号</th><th>结果（通过 / 不通过 / 不适用）</th><th>实际表现 / 备注</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">L-01</td><td>校领导登录与导航</td><td>校领导</td><td></td><td></td></tr>
+          <tr><td class="mono">L-02</td><td>洞察 4 个工作台（全校范围）</td><td>校领导</td><td></td><td></td></tr>
+          <tr><td class="mono">L-03</td><td>洞察名单导出</td><td>校领导</td><td></td><td></td></tr>
+          <tr><td class="mono">L-04</td><td>全校锡锡对话</td><td>校领导</td><td></td><td></td></tr>
+          <tr><td class="mono">L-05</td><td>教师工作台 / 开发平台 / 数据工场等</td><td>校领导</td><td></td><td></td></tr>
+          <tr><td class="mono">L-06</td><td>管理后台隔离</td><td>校领导</td><td></td><td></td></tr>
+          <tr><td class="mono">T-01</td><td>普通教师登录与导航</td><td>普通教师</td><td></td><td></td></tr>
+          <tr><td class="mono">T-02</td><td>洞察页直访拦截</td><td>普通教师</td><td></td><td></td></tr>
+          <tr><td class="mono">T-03</td><td>开发平台 / 数据工场 / 我的智能体拦截</td><td>普通教师</td><td></td><td></td></tr>
+          <tr><td class="mono">T-04</td><td>广场智能体本院隔离</td><td>普通教师（分学院对比）</td><td></td><td></td></tr>
+          <tr><td class="mono">T-05</td><td>本院锡锡对话与数据边界</td><td>普通教师</td><td></td><td></td></tr>
+          <tr><td class="mono">T-06</td><td>教师工作台 / 知识库等基础功能</td><td>普通教师</td><td></td><td></td></tr>
+          <tr><td class="mono">T-07</td><td>非学院机构账号专项</td><td>华坚 / 李迎</td><td></td><td></td></tr>
+          <tr><td class="mono">T-08</td><td>辅导员账号对照</td><td>赵欣欣</td><td></td><td></td></tr>
+          <tr><td class="mono">T-09</td><td>退出登录与切换账号</td><td>全部</td><td></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 9 -->
+    <h2 id="s9"><span class="no">09</span>问题反馈与分级</h2>
+    <p>发现问题时，请按以下模板反馈给项目对接人，并尽量附上截图（截图前请确认不含密码、token 等敏感信息）：</p>
+    <div class="tpl">【UAT 权限问题反馈】
+测试人：           测试时间：       浏览器 / 分辨率：
+登录账号（姓名 / 工号）：      角色：
+问题页面（地址栏完整 URL）：
+操作步骤：
+1.
+2.
+3.
+实际结果：
+预期结果：
+截图： （可选，已打码）
+</div>
+    <h3>问题分级建议</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>级别</th><th>定义</th><th>示例</th></tr></thead>
+        <tbody>
+          <tr><td><span class="chip no">严重</span></td><td>越权可见 / 数据泄露 / 阻断主要流程</td><td>普通教师能看到洞察数据；校领导能进管理后台；他院智能体可对话并返回他院数据</td></tr>
+          <tr><td><span class="chip leader">一般</span></td><td>入口或提示不符预期，但不造成数据泄露</td><td>应隐藏的入口仍显示；直访页面跳转目的地不对；报错文案难以理解</td></tr>
+          <tr><td><span class="chip scope">建议</span></td><td>体验或文案优化</td><td>提示语建议调整、按钮文案优化</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout ok"><span class="t">反馈给谁</span>请将测试记录表与问题反馈发送给项目对接人（由学校信息化与数据服务中心 / 项目组统一汇总）；每个账号测试完毕后请点击右上角「退出登录」。</div>
+
+    <!-- 10 -->
+    <h2 id="s10"><span class="no">10</span>常见问题</h2>
+    <h3>Q1：登录提示「账号或密码错误」？</h3>
+    <p>请确认是通过测试登录页右侧账号的「填入 →」自动填写，不要手动修改密码框；确认浏览器未自动填充了旧密码。如仍失败，请换一个账号试或联系项目组核对初始化密码。</p>
+    <h3>Q2：顶部看不到「AI 数据洞察」是故障吗？</h3>
+    <p>普通教师账号看不到「AI 数据洞察 / 智能体开发平台 / AI 数据工场 / 我的智能体」属于预期权限控制，不是故障。只有校领导与管理员可进入洞察。</p>
+    <h3>Q3：修改地址栏后被弹回首页，算问题吗？</h3>
+    <p>不算。这是前端的权限守卫在拦截无权限访问；只要没有看到受限页面内容即可。若被拦回后仍能看到受限内容，请作为问题反馈。</p>
+    <h3>Q4：我是辅导员，为什么没有「AI 数据洞察」？</h3>
+    <p>当前权限口径已调整为「AI 数据洞察仅对校领导开放」，辅导员不再自动授予洞察权限，普通教师统一按「本院数据 + 基础功能」验证。</p>
+    <h3>Q5：登录后要不要清理浏览器？</h3>
+    <p>不需要清理缓存；换账号前点击右上角「退出登录」即可。建议一个浏览器窗口只测一个账号，避免混淆。</p>
+
+    <footer class="doc-foot">
+      锡职大 AI 中台（V2）UAT 权限测试说明 · v1.0 · 2026-12-25<br />
+      测试登录页：<a href="https://aicenter.wxut.edu.cn/v2/mock-login.html" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/mock-login.html</a>　｜　中台入口：<a href="https://aicenter.wxut.edu.cn/v2/" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/</a><br />
+      本说明中的判断口径基于 2026-12-25 线上权限配置核对；如后续权限调整，以最新通知为准。
+    </footer>
+  </main>
+</div>
+</body>
+</html>

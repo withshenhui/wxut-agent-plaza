@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="v2-xixi.png" />
+<title>操作指南 | 锡职大 AI 中台</title>
+<style>
+  :root{
+    --bg:#ffffff; --side:#f6f6f7; --line:#e8eaf0;
+    --ink:#12151c; --t2:#3c3c43; --t3:#8a94a3;
+    --accent:#4A6CF7; --accent-d:#3B5AE6; --accent-soft:#eef1ff;
+    --tip-bg:#eef4ff; --tip-bd:#c7d7fe; --tip-tx:#2b4ac7;
+    --warn-bg:#FFFBEB; --warn-bd:#FDE68A; --warn-tx:#92600A;
+    --mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:Inter,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--t2);font-size:14.5px;line-height:1.9;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  a:focus-visible,button:focus-visible{outline:2px solid rgba(74,108,247,.5);outline-offset:2px}
+
+  /* 顶栏 */
+  .top{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .top-in{height:58px;display:flex;align-items:center;gap:11px;padding:0 24px;max-width:1240px;margin:0 auto}
+  .top-in img{height:30px;width:auto;object-fit:contain}
+  .top .name{font-size:15.5px;font-weight:700;color:var(--ink)}
+  .top .name .ver{font-style:normal;font-size:10.5px;font-weight:600;color:var(--t3);margin-left:8px;font-family:var(--mono);background:var(--side);border:1px solid var(--line);padding:1px 8px;border-radius:100px;vertical-align:1px}
+  .top .crumb{color:var(--t3);font-size:13px}
+  .top .r{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .top .lnk{font-size:13px;color:var(--t2);padding:6px 13px;border-radius:100px;transition:all .15s}
+  .top .lnk:hover{background:var(--side);color:var(--ink)}
+  .top .lnk.cta{color:#fff;background:var(--accent);font-weight:600}
+  .top .lnk.cta:hover{background:var(--accent-d)}
+  .top .lnk.web{color:var(--accent);background:var(--accent-soft);border:1px solid rgba(74,108,247,.3);font-weight:600}
+  .top .lnk.web:hover{color:var(--accent-d);background:#e2e8ff}
+
+  .layout{display:flex;align-items:flex-start;max-width:1240px;margin:0 auto}
+  /* 左侧目录 */
+  .sidebar{width:236px;flex-shrink:0;position:sticky;top:78px;
+    background:var(--side);border-radius:16px;
+    margin:20px 0 24px;max-height:calc(100vh - 122px);overflow-y:auto;
+    padding:24px 16px 30px;scrollbar-width:thin}
+  .side-group{font-size:11.5px;font-weight:700;color:var(--t3);letter-spacing:1px;padding:18px 12px 8px;text-transform:uppercase}
+  .side-group:first-child{padding-top:0}
+  .side-link{display:block;font-size:13.5px;color:var(--t2);padding:8px 12px;border-radius:8px;cursor:pointer;transition:all .14s;user-select:none}
+  .side-link:hover{color:var(--ink);background:rgba(0,0,0,.04)}
+  .side-link.on{color:var(--accent);background:var(--accent-soft);font-weight:600}
+  .side-foot{margin-top:26px;padding:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--t3);line-height:1.8}
+
+  /* 内容区 */
+  .content{flex:1;min-width:0;padding:40px 56px 90px;max-width:860px}
+  .doc-page{display:none}
+  .doc-page.on{display:block;animation:pg .2s ease both}
+  @keyframes pg{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .doc-page h1{font-size:32px;font-weight:600;color:var(--ink);letter-spacing:-.4px;margin-bottom:8px;line-height:1.3}
+  .doc-page .lead{font-size:15px;color:var(--t3);margin-bottom:26px}
+  .doc-page h2{font-size:21px;font-weight:600;color:var(--ink);margin:36px 0 12px;padding-top:14px;border-top:1px solid var(--line);scroll-margin-top:76px}
+  .doc-page h2:first-of-type{border-top:none;padding-top:0}
+  .doc-page h3{font-size:16px;font-weight:600;color:var(--ink);margin:22px 0 8px}
+  .doc-page p{margin:10px 0}
+  .doc-page p b{color:var(--ink);font-weight:600}
+  .doc-page code{font-family:var(--mono);font-size:12.5px;background:var(--side);border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--ink)}
+  .steps{margin:12px 0;counter-reset:st;list-style:none}
+  .steps li{counter-increment:st;display:flex;gap:12px;padding:9px 0;font-size:14px;color:var(--t2)}
+  .steps li::before{content:counter(st);flex-shrink:0;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);
+    color:var(--accent);font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:3px}
+  .steps li b{color:var(--ink);font-weight:600}
+  .tip{border-radius:11px;padding:11px 15px;font-size:13px;line-height:1.85;margin:14px 0}
+  .tip.b{background:var(--tip-bg);border:1px solid var(--tip-bd);color:var(--tip-tx)}
+  .tip.y{background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--warn-tx)}
+  .tip b{font-weight:700}
+  .doc-fig{margin:16px 0 6px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .doc-fig img{width:100%;display:block}
+  .doc-fig figcaption{padding:8px 14px;font-size:12px;color:var(--t3);background:var(--side);border-top:1px solid var(--line);line-height:1.7}
+  .kbd{font-family:var(--mono);font-size:11.5px;background:var(--side);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--ink)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:14px 0}
+  .tbl-wrap{overflow-x:auto}
+  .tbl-wrap table{margin:0}
+  th{text-align:left;background:var(--side);color:var(--ink);font-weight:600;font-size:12.5px;padding:9px 12px;border:1px solid var(--line)}
+  td{padding:9px 12px;border:1px solid var(--line);color:var(--t2);vertical-align:top}
+  td b{color:var(--ink)}
+  tr:hover td{background:#fafbfc}
+  .jump{color:var(--accent);cursor:pointer}
+  .jump:hover{text-decoration:underline}
+  a.pg-link{color:var(--accent);font-weight:600;white-space:nowrap}
+  a.pg-link:hover{text-decoration:underline}
+  .agent-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+  .agent-mini{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:#fff}
+  .agent-mini b{display:block;color:var(--ink);font-size:13.5px}
+  .agent-mini span{font-size:12.5px;color:var(--t3);line-height:1.7}
+
+  /* 本页目录（右侧） */
+  .toc{width:200px;flex-shrink:0;position:sticky;top:98px;padding:0 18px 40px 8px}
+  .toc .t{font-size:11.5px;font-weight:700;color:var(--t3);letter-spacing:1px;margin-bottom:9px}
+  .toc a{display:block;font-size:12.5px;color:var(--t3);padding:4px 0 4px 12px;border-left:1.5px solid var(--line);transition:all .14s}
+  .toc a:hover{color:var(--ink)}
+  .toc a.on{color:var(--accent);border-left-color:var(--accent);font-weight:600}
+  @media (max-width:1080px){.toc{display:none}}
+  @media (max-width:760px){.sidebar{display:none}.content{padding:28px 20px 70px}.agent-grid{grid-template-columns:1fr}.top .crumb{display:none}.top .lnk{padding:5px 9px;font-size:12px}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-in">
+    <img src="v2-xixi.png" alt="锡职大 AI 中台">
+    <span class="name">锡职大 AI 中台<i class="ver">操作指南</i></span>
+    <span class="crumb">使用手册</span>
+    <div class="r">
+      <a class="lnk" href="/v2/">返回首页</a>
+      <a class="lnk cta" href="/v2/#/plaza">进入智能体广场</a>
+      <a class="lnk web" href="/feedback?source=web" target="_blank" rel="noopener">意见反馈</a>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="side-group">入门</div>
+    <a class="side-link on" data-pg="quickstart">快速开始</a>
+    <a class="side-link" data-pg="account">登录与账号</a>
+    <div class="side-group">平台功能</div>
+    <a class="side-link" data-pg="plaza">智能体广场</a>
+    <a class="side-link" data-pg="agents">已发布智能体全清单</a>
+    <a class="side-link" data-pg="insight">AI 数据洞察</a>
+    <a class="side-link" data-pg="teacher">AI 教师工作台</a>
+    <a class="side-link" data-pg="models">模型服务</a>
+    <a class="side-link" data-pg="kb">知识库中心</a>
+    <a class="side-link" data-pg="dev">开发平台与其他入口</a>
+    <div class="side-group">参考</div>
+    <a class="side-link" data-pg="faq">常见问题</a>
+    <div class="side-foot">操作指南随平台版本更新<br>由信息化与数据服务中心维护<br>dcc@wxut.edu.cn</div>
+  </aside>
+
+  <main class="content">
+
+    <!-- 快速开始 -->
+    <div class="doc-page on" id="pg-quickstart">
+      <h1>快速开始</h1>
+      <p class="lead">从学校统一身份认证登录，到发起第一次智能体对话，大约需要 3 分钟。本指南覆盖智能体广场、AI 数据洞察、AI 教师工作台、模型服务、知识库中心等全部在线功能。</p>
+
+      <div class="tip b"><b>阅读说明：</b>本指南截图采集于 2026 年 12 月 22 日的线上页面，金额、人数、访问量、模型数量等会随实际使用和时间变化；部分截图使用管理员账号采集，以便展示完整模块，你实际看到的入口与数据范围以本人账号权限为准。</div>
+
+      <h2>访问与登录</h2>
+      <ul class="steps">
+        <li><span>在浏览器打开 <code>https://aicenter.wxut.edu.cn/v2/</code>，建议使用最新版 <b>Chrome / Edge</b> 浏览器并保持窗口宽度充足（窄窗口下导航与右侧栏会自动折叠）。</span></li>
+        <li><span>未登录时会先看到访客提示，点击<b>「统一身份认证登录」</b>；也可以直接点击右上角的登录入口。</span></li>
+        <li><span>在跳转后的学校统一身份认证页面，输入本人的<b>工号（教职工）或学号（学生）</b>与密码完成认证，无需在 AI 中台单独注册账号。</span></li>
+        <li><span>认证成功后自动返回 AI 中台，右上角显示你的姓名、角色；部分账号还会显示数据范围（如「全校数据」）。</span></li>
+        <li><span>登录后顶部导航会按你的权限显示可用入口；没有权限的模块会被隐藏，不会出现点了才报错的入口。</span></li>
+        <li><span>使用完毕后可在右上角账号区域<b>退出登录</b>；公共电脑建议退出并关闭浏览器。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-login.webp" alt="未登录访客页"><figcaption>未登录时的访客页：平台功能与数据仅对校内师生开放，点击「统一身份认证登录」即可进入</figcaption></figure>
+      <div class="tip y"><b>数据边界：</b>涉及学生个人信息的数据洞察、智能填报、知识库维护等能力，除登录外还需要对应业务权限；需要开通请联系信息化与数据服务中心（dcc@wxut.edu.cn）。</div>
+
+      <h2>第一次使用：推荐路径</h2>
+      <p>第一次登录后，建议按下面顺序熟悉平台，约 5 分钟即可完成：</p>
+      <ul class="steps">
+        <li><span><b>看首页：</b>在首页搜索框试搜「制度」「锡锡」等关键词，确认搜索会直接定位到对应智能体；页面下方可看到分类与智能体卡片。</span></li>
+        <li><span><b>聊一次：</b>进入智能体广场，打开一个已上线智能体（如「制度问答智能体」），点击一个建议问题或输入「教师请假流程是什么」，体验回答与原文引用。</span></li>
+        <li><span><b>按角色继续：</b>教师可查看 <b><a class="jump" data-jump="teacher">AI 教师工作台</a></b>；有授权的管理岗位可查看 <b><a class="jump" data-jump="insight">AI 数据洞察</a></b>；需要建库或自建问答助手的用户查看 <b><a class="jump" data-jump="kb">知识库中心</a></b>。</span></li>
+      </ul>
+
+      <h2>认识首页</h2>
+      <ul class="steps">
+        <li><span><b>顶部主视觉：</b>首页顶部展示「锡职大AI中台 · 正式上线啦」主标题与平台定位说明，下方是智能体搜索框，占位提示为「搜索智能体名称 / 描述 / 标签…」。</span></li>
+        <li><span><b>搜索智能体：</b>在搜索框输入名称、描述或标签关键词即可检索广场中的智能体；如右侧显示<b>「和锡锡聊聊」</b>按钮，点击可直达锡锡导员对话。</span></li>
+        <li><span><b>平台统计：</b>展示智能体数量、累计访问、RAG 知识库与 MCP 工具四项统计，随平台数据变化。</span></li>
+        <li><span><b>行业动态面板：</b>首页右侧为「行业动态」信息流，顶部可切换「学院 · 最新」或「全域最新」，并显示当前条数 / 总数；面板会定时自动上滚一条，鼠标悬停可暂停，可用上一页 / 下一页按钮手动翻阅，点击任意资讯会在新窗口打开原文。</span></li>
+        <li><span><b>资讯直达：</b>从行业动态点入某条资讯时，会进入对应行业智能体并自动围绕该资讯给出解读；无动态数据时右侧会回落到欢迎气泡与平台介绍。</span></li>
+        <li><span><b>顶部导航：</b>提供<b>首页、AI 教师工作台、AI 数据洞察、智能体开发平台、模型服务、知识库中心、AI 数据工场</b>等入口（顺序与是否显示由权限和平台配置决定）；下方按分类展示智能体卡片。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-home.webp" alt="AI 中台首页"><figcaption>登录后的 AI 中台首页：搜索智能体、进入「和锡锡聊聊」、查看平台统计与行业动态</figcaption></figure>
+
+      <h2>页面地图</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:28%">入口 / 页面</th><th style="width:30%">地址</th><th>主要用途</th></tr>
+          <tr><td><b>首页</b></td><td><a class="pg-link" href="/v2/" target="_blank" rel="noopener">打开首页</a></td><td>平台总览、搜索、快捷入口与行业动态</td></tr>
+          <tr><td><b>智能体广场</b></td><td><a class="pg-link" href="/v2/#/plaza" target="_blank" rel="noopener">打开智能体广场</a></td><td>按分类浏览全部已发布智能体并进入对话</td></tr>
+          <tr><td><b>智能体对话页</b></td><td><a class="pg-link" href="/v2/#/plaza" target="_blank" rel="noopener">经广场进入</a></td><td>与单个智能体对话，查看引用、反馈与历史会话</td></tr>
+          <tr><td><b>AI 数据洞察</b></td><td><a class="pg-link" href="/v2/#/insight" target="_blank" rel="noopener">打开 AI 数据洞察</a></td><td>获得授权的账号查看洞察总览与业务分析工作台</td></tr>
+          <tr><td><b>AI 教师工作台</b></td><td><a class="pg-link" href="/v2/#/teacher" target="_blank" rel="noopener">打开 AI 教师工作台</a></td><td>智能填报与行业动态</td></tr>
+          <!-- 过渡版下线（恢复 AI 办事时解开）：我的咨询记录入口
+          <tr><td><b>我的咨询记录</b></td><td><a class="pg-link" href="/v2/#/teacher/office/records" target="_blank" rel="noopener">打开我的咨询记录</a></td><td>回看 AI 办事历史咨询、办理状态与反馈</td></tr>
+          -->
+          <tr><td><b>智能填报记录</b></td><td><a class="pg-link" href="/v2/#/teacher/form/records" target="_blank" rel="noopener">打开智能填报记录</a></td><td>查看填报进度，继续填报、下载或删除记录</td></tr>
+          <tr><td><b>模型服务</b></td><td><a class="pg-link" href="/v2/#/models" target="_blank" rel="noopener">打开模型服务</a></td><td>浏览通用 / 垂类模型、查看调用说明；顶部可进入价格雷达</td></tr>
+          <tr><td><b>大模型价格雷达</b></td><td><a class="pg-link" href="/v2/#/models/radar" target="_blank" rel="noopener">打开价格雷达</a></td><td>对比国内主流模型价格，按任务选型</td></tr>
+          <tr><td><b>知识库中心</b></td><td><a class="pg-link" href="/v2/#/kb" target="_blank" rel="noopener">打开知识库中心</a></td><td>建设知识库、上传文档、预览与检索测试</td></tr>
+          <tr><td><b>我的智能体</b></td><td><a class="pg-link" href="/v2/#/myagents" target="_blank" rel="noopener">打开我的智能体</a></td><td>创建轻量知识库问答智能体，提交上架审核与管理状态</td></tr>
+          <tr><td><b>智能体开发平台</b></td><td><a class="pg-link" href="/v2/#/dev" target="_blank" rel="noopener">打开智能体开发平台</a></td><td>查看开发能力与申请开通流程（需开发平台权限）</td></tr>
+          <tr><td><b>AI 数据工场</b></td><td><a class="pg-link" href="/v2/#/dataset" target="_blank" rel="noopener">打开 AI 数据工场</a></td><td>数据管理相关能力入口（按权限显示）</td></tr>
+          <tr><td><b>操作指南</b></td><td><a class="pg-link" href="/v2/guide" target="_blank" rel="noopener">打开操作指南</a></td><td>本图文指南，可从页脚「了解平台」和操作指南入口打开</td></tr>
+          <tr><td><b>页脚「了解平台」</b></td><td><a class="pg-link" href="/v2/" target="_blank" rel="noopener">回到首页底部</a></td><td>数智化校园建设规划、操作指南、意见反馈、关于我们</td></tr>
+        </table>
+      </div>
+      <div class="tip b"><b>地址可直接收藏：</b>点击上表「地址」列的链接即可直接打开对应页面，在浏览器中收藏即可保存；未登录时打开受保护页面会先提示登录。</div>
+
+      <h2>下一步</h2>
+      <p>建议先阅读 <b><a class="jump" data-jump="plaza">智能体广场</a></b> 与 <b><a class="jump" data-jump="agents">已发布智能体全清单</a></b>，再按工作场景继续查看 <b><a class="jump" data-jump="insight">AI 数据洞察</a></b>、<b><a class="jump" data-jump="teacher">AI 教师工作台</a></b>、<b><a class="jump" data-jump="models">模型服务</a></b> 与 <b><a class="jump" data-jump="kb">知识库中心</a></b>；遇到具体问题可直接查阅 <b><a class="jump" data-jump="faq">常见问题</a></b>。</p>
+    </div>
+
+    <!-- 登录与账号 -->
+    <div class="doc-page" id="pg-account">
+      <h1>登录与账号</h1>
+      <p class="lead">使用学校统一身份认证登录，与教务、OA 等校内系统同一套账号。</p>
+
+      <h2>统一身份认证登录</h2>
+      <ul class="steps">
+        <li><span>点击页面上的<b>「登录」</b>或访客页的<b>「统一身份认证登录」</b>。</span></li>
+        <li><span>在统一身份认证页面输入<b>工号 / 学号</b>与密码完成认证，无需在 AI 中台单独注册账号，也无需另记一套密码。</span></li>
+        <li><span>认证成功后自动回到 AI 中台，右上角显示姓名、角色与数据范围，即可使用平台功能。</span></li>
+        <li><span>如果登录后较长时间未操作，页面提示登录状态失效或接口返回未登录，重新点击登录完成统一身份认证即可，不会影响你的历史对话与记录。</span></li>
+      </ul>
+      <div class="tip b"><b>登录态说明：</b>平台不保存你的统一身份认证密码，账号姓名、角色与所属学院来自学校统一身份认证与平台授权配置；如发现姓名或学院显示不正确，请联系信息化与数据服务中心核对。</div>
+
+      <h2>角色、权限与数据范围</h2>
+      <p>平台功能与数据范围由学校统一配置的角色决定，界面会按权限展示入口：看不到某个导航入口，通常表示当前账号尚未被授予该功能权限。</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">账号类型</th><th>典型可用范围</th></tr>
+          <tr><td><b>普通师生</b></td><td>智能体广场公开智能体、模型服务、知识库中心；可按需使用 AI 教师工作台等公共能力；不会看到 AI 数据洞察与管理后台</td></tr>
+          <tr><td><b>学院 / 业务部门账号</b></td><td>在授权范围内使用 AI 数据洞察工作台与数据查询智能体；学院账号仅可查看本学院数据</td></tr>
+          <tr><td><b>校领导 / 全校账号</b></td><td>查看全校洞察数据，并在配置为「全校」时可切换学院；可使用锡锡导员-全校</td></tr>
+          <tr><td><b>管理员</b></td><td>额外具备管理后台、知识库管理、智能体管理等后台能力（以实际授权为准）；可创建公开库 / 部门库与审核轻量智能体上架</td></tr>
+        </table>
+      </div>
+      <div class="tip b"><b>数据范围提示：</b>AI 场景分析的数据范围随账号所属学院：学院账号仅可查看本学院数据，配置为「全校」的账号（如校资助中心）可查看与切换全部学院。智能体对话中的数据查询也按账号权限与学院范围返回。</div>
+
+      <h3>权限自查</h3>
+      <ul class="steps">
+        <li><span><b>看顶部导航：</b>登录后能看到「AI 数据洞察」「智能体开发平台」等入口，分别对应洞察权限与开发平台权限；普通师生看不到这两个入口属于正常。</span></li>
+        <li><span><b>看页面按钮：</b>知识库中心右上角是否出现「新建知识库」「我的智能体 / 新建智能体」，AI 场景分析是否能点击「进入分析 →」，可据此判断知识库维护与轻量智能体创建权限。</span></li>
+        <li><span><b>看数据范围：</b>在洞察工作台的学院筛选中，学院账号通常只能看到本学院；若工作需要跨学院数据，请由所在部门向信息化与数据服务中心申请调整账号数据范围。</span></li>
+        <li><span><b>仍不确定：</b>把登录账号、看不到的页面名称和截图发给 <code>dcc@wxut.edu.cn</code>，中心可核对你的权限配置。</span></li>
+      </ul>
+
+      <h2>退出与切换账号</h2>
+      <ul class="steps">
+        <li><span>点击页面右上角姓名旁的<b>「退出」</b>即可退出当前账号。</span></li>
+        <li><span>如需切换账号（例如智慧就业智能体需要使用学生账号），退出后重新点击登录并完成统一身份认证即可。</span></li>
+        <li><span>在公共电脑上使用完毕后请先退出，再关闭浏览器窗口；不要在公共设备上保存密码或保持登录状态。</span></li>
+      </ul>
+
+      <h2>登录遇到问题</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">现象</th><th style="width:30%">可能原因</th><th>处理方式</th></tr>
+          <tr><td>统一认证页面提示账号或密码错误</td><td>密码与教务 / OA 系统不一致或已过期</td><td>先在教务 / OA 等校内系统验证账号密码，必要时按学校统一身份认证流程重置密码</td></tr>
+          <tr><td>统一认证页面打不开或超时</td><td>网络未接入校园网，或未连接学校 VPN；代理 / 浏览器扩展拦截</td><td>切换到校园网或学校 VPN，使用 Chrome / Edge 并暂时关闭拦截类扩展后重试</td></tr>
+          <tr><td>登录后仍提示请登录或一直跳回登录页</td><td>浏览器缓存了旧登录态、登录态过期</td><td>强制刷新页面（<span class="kbd">Ctrl</span> / <span class="kbd">⌘</span> + <span class="kbd">F5</span>），或清除本站缓存后重新登录</td></tr>
+          <tr><td>页面白屏或样式错乱</td><td>浏览器版本过旧或静态资源缓存异常</td><td>升级到最新版 Chrome / Edge，强制刷新；无效时清理缓存并重试</td></tr>
+          <tr><td>登录成功但看不到需要的功能入口</td><td>账号尚未开通对应功能权限或数据范围</td><td>参考上文「权限自查」，联系信息化与数据服务中心开通或调整</td></tr>
+        </table>
+      </div>
+      <ul class="steps">
+        <li><span>确认账号密码在教务 / OA 等校内系统可以正常登录。</span></li>
+        <li><span>确认网络已连接校园网或学校 VPN，并优先使用 Chrome / Edge 浏览器。</span></li>
+        <li><span>尝试刷新页面或清理浏览器缓存后重试；仍无法登录请联系信息化与数据服务中心 <code>dcc@wxut.edu.cn</code>（工作日 8:30–17:00），并说明登录账号、出现问题的时间和浏览器类型。</span></li>
+      </ul>
+    </div>
+
+    <!-- 智能体广场 -->
+    <div class="doc-page" id="pg-plaza">
+      <h1>智能体广场</h1>
+      <p class="lead">全部已发布智能体按业务分类集中展示，点开即聊；也可以从首页搜索框直接定位智能体。</p>
+
+      <h2>浏览、搜索与分类</h2>
+      <ul class="steps">
+        <li><span><b>从首页进入：</b>点击顶部导航<b>「首页」</b>，在搜索框输入智能体名称、描述或标签关键词进行检索；也可以点击<b>「和锡锡聊聊」</b>直接进入锡锡导员。</span></li>
+        <li><span><b>打开广场：</b>点击顶部导航的<b>「首页」</b>后向下浏览卡片，或直接访问 <code>#/plaza</code> 查看完整的智能体广场。</span></li>
+        <li><span><b>按分类筛选：</b>广场顶部提供分类标签：<b>全部、制度建设、锡锡导员、学生管理、招生就业、教师工作、教务教学、科研管理、后勤管理、其他特色</b>，每个分类标签后带当前智能体数量。</span></li>
+        <li><span><b>恢复全部：</b>点击某个分类只显示该类智能体，点击<b>「全部」</b>恢复完整列表；在「全部」且未搜索时，智能体按「可用在前、推荐置顶、按访问量降序、建设中最后」排序。</span></li>
+        <li><span><b>无结果处理：</b>如果关键词没有匹配结果，页面会提示「没有找到匹配的智能体，换个关键词试试」；可尝试缩短关键词、换用业务词（如「请假」「就业」「考勤」）或切回「全部」分类。</span></li>
+        <li><span><b>返回顶部：</b>页面向下滚动超过一定距离后，右下角会出现「回到顶部」按钮，方便快速回到搜索与分类区。</span></li>
+        <li><span><b>教师工作台横幅：</b>页面顶部显示<b>「AI 教师工作台」</b>横幅，点击<b>「进入工作台 →」</b>可直达智能填报、行业动态等教师常用功能，普通教师登录后即可看到并使用。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-plaza-all.webp" alt="智能体广场全部列表"><figcaption>智能体广场：顶部分类标签带数量，下方为智能体卡片；可用智能体排在前面，「建设中」排在末尾</figcaption></figure>
+
+      <h2>看懂智能体卡片</h2>
+      <p>每张卡片展示头像、名称、描述、标签、所属分类与访问次数；角标<b>「推荐」</b>表示平台推荐，<b>「建设中」</b>表示尚未上线、暂不能对话。排序规则为：可用在前、推荐置顶并按访问量排序，「建设中」统一排最后。</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">卡片元素</th><th>说明</th></tr>
+          <tr><td><b>头像与名称</b></td><td>智能体的图标与正式名称，点击卡片进入对话或详情</td></tr>
+          <tr><td><b>描述</b></td><td>一句话说明智能体的用途与覆盖范围，帮助你判断是否适合当前问题</td></tr>
+          <tr><td><b>标签</b></td><td>展示智能体的业务方向或能力关键词，便于搜索与识别</td></tr>
+          <tr><td><b>推荐 / 建设中角标</b></td><td>「推荐」为平台推荐；「建设中」表示尚未发布上线，点击会提示「该智能体建设中，敬请期待」</td></tr>
+          <tr><td><b>底部信息</b></td><td>展示所属分类；可用智能体显示「访问 N 次」，建设中显示「开发建设中」</td></tr>
+        </table>
+      </div>
+
+      <h2>按分类查看与上线情况</h2>
+      <p>截至 2026 年 12 月 22 日，广场共有 <b>24 个已发布可用智能体</b>，另有 34 个「建设中」智能体尚未开放：</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th>分类</th><th>已发布可用</th><th>建设中</th><th>说明</th></tr>
+          <tr><td><b>制度建设</b></td><td>10</td><td>0</td><td>制度查询与流程问答，答案带原文引用</td></tr>
+          <tr><td><b>锡锡导员</b></td><td>11</td><td>0</td><td>10 个学院智能体 + 1 个全校智能体，数据查询</td></tr>
+          <tr><td><b>学生管理</b></td><td>0</td><td>8</td><td>建设中，暂不可用</td></tr>
+          <tr><td><b>招生就业</b></td><td>2</td><td>0</td><td>智慧就业智能体、行业指令智能体</td></tr>
+          <tr><td><b>教师工作</b></td><td>1</td><td>4</td><td>智能填报智能体已上线，其余建设中</td></tr>
+          <tr><td><b>教务教学</b></td><td>0</td><td>7</td><td>建设中，暂不可用</td></tr>
+          <tr><td><b>科研管理</b></td><td>0</td><td>8</td><td>建设中，暂不可用</td></tr>
+          <tr><td><b>后勤管理</b></td><td>0</td><td>7</td><td>建设中，暂不可用</td></tr>
+          <tr><td><b>其他特色</b></td><td>0</td><td>0</td><td>暂无已上线内容</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-plaza-institution.webp" alt="制度建设分类"><figcaption>「制度建设」分类：10 个已发布智能体，覆盖信息化、党建思政、教学、科研、财务、人事等制度方向</figcaption></figure>
+      <figure class="doc-fig"><img src="guide-assets/g-plaza-college.webp" alt="锡锡导员分类"><figcaption>「锡锡导员」分类：10 个学院智能体与 1 个全校智能体，点击即可按权限查询学院 / 全校数据</figcaption></figure>
+      <figure class="doc-fig"><img src="guide-assets/g-plaza-employment.webp" alt="招生就业分类"><figcaption>「招生就业」分类：智慧就业智能体与行业指令智能体</figcaption></figure>
+
+      <h2>进入对话与提问</h2>
+      <ul class="steps">
+        <li><span><b>打开智能体：</b>点击任意可用智能体卡片进入对话页；页面顶部展示智能体头像、名称与描述，并按类型显示模型 / 引擎标签（如「知识库 RAG 问答」「校园就业 · 智能匹配」「MCP：网关名」或「平台默认模型」）。</span></li>
+        <li><span><b>开始提问：</b>点击欢迎语下方的<b>建议问题</b>可直接发送；也可以在底部输入框自行输入问题，输入框占位提示会轮换展示示例问题。</span></li>
+        <li><span><b>发送规则：</b><span class="kbd">Enter</span> 发送，<span class="kbd">Shift</span> + <span class="kbd">Enter</span> 换行；发送后输入框下方提示「Enter 发送 · Shift + Enter 换行 · 内容由 AI 生成，请注意核对」。</span></li>
+        <li><span><b>查看过程：</b>回答生成期间，AI 气泡会显示打字动画、「正在思考…」或工具调用状态；完成后以 Markdown 排版展示正文、表格与列表。</span></li>
+        <li><span><b>核对引用：</b>制度类回答会在文末列出<b>「原文引用（N）」</b>，每条包含编号、类型标签（原文 / 问答）、文档名与定位；点击某条引用可高亮并跳转到对应出处。</span></li>
+        <li><span><b>评价回答：</b>回答完成后可点击「这个回答有帮助吗？」下的<b>「有帮助 / 没帮助」</b>；该操作需要登录，未登录时会提示「登录后可以对回答进行质量评价」。</span></li>
+        <li><span><b>管理会话：</b>左上角<b>「返回广场」</b>回到列表，<b>「＋ 新对话」</b>开启全新会话；左侧会话列表保存历史会话，点击可切换，点击每条右侧的 <b>✕</b> 可删除该会话（空列表显示「暂无历史对话」）。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-chat-rag.webp" alt="制度问答对话界面"><figcaption>信息化建设智能体对话实测：回答按「条件→材料→流程→部门」组织，文末附原文引用，右侧展示知识引擎与使用提示</figcaption></figure>
+
+      <h3>对话页三栏说明</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:18%">区域</th><th>内容</th><th style="width:30%">操作</th></tr>
+          <tr><td><b>左栏（会话）</b></td><td>「返回广场」按钮、「＋ 新对话」按钮、历史会话列表（标题 + 删除 ✕）</td><td>切换或删除历史会话，新开会话</td></tr>
+          <tr><td><b>中栏（对话）</b></td><td>顶部智能体名称 / 描述 / 模型 chip；消息气泡（用户「我」、AI 头像）；原文引用；反馈按钮；底部建议问题与输入框</td><td>提问、查看引用、评价回答、复制或阅读内容</td></tr>
+          <tr><td><b>右栏（信息）</b></td><td><b>智能体信息</b>卡：分类、使用模型、知识引擎 / MCP 服务 / 匹配引擎 / 资讯引擎、累计访问与更新频率；<b>使用提示</b>卡</td><td>了解数据来源、更新频率与推荐问法</td></tr>
+        </table>
+      </div>
+
+      <h3>上下文长度提示与处理</h3>
+      <p>同一会话中对话内容过长时，页面会分级提醒，避免模型回答被截断或效果下降：</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:28%">提示形式</th><th style="width:24%">触发时机</th><th>建议操作</th></tr>
+          <tr><td><b>顶部浅色细条</b></td><td>上下文使用约达到 70%</td><td>可以继续当前对话，建议尽快完成当前问题或准备新开对话</td></tr>
+          <tr><td><b>输入区上方黄色提示条</b></td><td>上下文使用约达到 85%</td><td>点击提示中的<b>「新建对话」</b>开启新会话，把关键结论带到新会话中继续问</td></tr>
+          <tr><td><b>发送前拦截提示卡</b></td><td>发送前预检发现再发送会超出上限</td><td>按卡片提示新建对话或精简问题后重新发送</td></tr>
+          <tr><td><b>气泡内超长提示卡</b></td><td>服务端判定该轮对话内容过长</td><td>在气泡内点击新建对话，或缩短问题、减少附件式长文本</td></tr>
+        </table>
+      </div>
+
+      <h3>回答反馈与引用</h3>
+      <ul class="steps">
+        <li><span>回答完成后，AI 气泡底部显示「这个回答有帮助吗？」，提供<b>「有帮助」</b>与<b>「没帮助」</b>两个按钮。</span></li>
+        <li><span>点击「有帮助」后，按钮区域变为「感谢反馈：这个回答有帮助」；点击「没帮助」后显示「已记录：这个回答没有帮助，我们会持续改进」。</span></li>
+        <li><span>制度类回答的<b>原文引用</b>区可按编号逐条核对文档名与具体位置（如章节或段落），问答对类型会展示对应的「问 / 答」内容；引用编号与正文中的方括号编号对应。</span></li>
+        <li><span>如果某项回答明显不准确，建议在新会话中换一种问法，或直接联系对应主管部门确认；涉及个人数据的回答请勿转发或外传。</span></li>
+      </ul>
+
+      <h3>按智能体类型的使用差异</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:18%">类型</th><th style="width:28%">页面表现</th><th>数据来源与更新</th></tr>
+          <tr><td><b>知识库 RAG 问答</b><br>制度建设类</td><td>回答按条件 / 材料 / 步骤组织，文末附「原文引用（N）」；右栏显示「知识引擎：RAG 检索 + 原文引用」</td><td>部门维护的知识库，更新后即时生效；资料未覆盖时会如实说明</td></tr>
+          <tr><td><b>数据查询（锡锡导员）</b></td><td>可按自然语言查询学生数据，返回统计表与口径说明；右栏显示 MCP 服务（网关名）与数据更新频率</td><td>接入学校数仓 MCP 查询服务；考勤类数据约有 1–2 天同步延迟，数据按账号权限与学院范围返回</td></tr>
+          <tr><td><b>智慧就业</b></td><td>展示学籍画像卡、意向设置卡与岗位推荐卡，逐条给出匹配分、推荐理由与可补短板；右栏显示匹配引擎「学籍画像 + 岗位库」</td><td>岗位库来自主流招聘网站公开信息，每日自动同步；需学生账号登录</td></tr>
+          <tr><td><b>行业指令</b></td><td>对话先给要点综述，再列出编号资讯卡片（领域、来源、日期、原文链接）；右栏显示资讯引擎「公开行业渠道 + 要点综述」</td><td>采集器每 30 分钟一轮更新，资讯来自公开行业渠道，以原文为准</td></tr>
+        </table>
+      </div>
+      <div class="tip b"><b>提问技巧：</b>尽量说清「对象、时间、指标或业务」——例如「机械工程学院 2026 年 12 月的晚归情况」「教师请假流程是什么」。涉及制度与办理事项，请以制度原文和主管部门最新通知为准；涉及个人信息的结果请勿外传。</div>
+      <p>想了解每个智能体的具体用途与建议问法，继续查看 <b><a class="jump" data-jump="agents">已发布智能体全清单</a></b>。</p>
+    </div>
+
+    <!-- 已发布智能体全清单 -->
+    <div class="doc-page" id="pg-agents">
+      <h1>已发布智能体全清单</h1>
+      <p class="lead">截至 2026 年 12 月 22 日，智能体广场共 24 个已发布可用智能体：制度建设 10 个、锡锡导员 11 个、招生就业 2 个、教师工作 1 个。下表逐一列出用途与建议问法。</p>
+
+      <h2>制度建设类（10 个）</h2>
+      <p>基于各部门制度知识库的 RAG 问答，回答附原文出处与条款定位，覆盖办事流程与制度依据。</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">智能体</th><th style="width:36%">主要用途</th><th>建议问法</th></tr>
+          <tr><td><b>信息化建设智能体</b></td><td>基于信息中心制度库，回答信息化建设、网络与信息系统相关制度与流程问题，答案带原文出处</td><td>学校信息化项目建设的流程要求<br>服务器机房管理的制度规定<br>校园网账号出现故障找谁处理</td></tr>
+          <tr><td><b>制度问答智能体</b></td><td>学校规章制度问答，答案附原文出处与条款定位，支持办理流程指引</td><td>教师请假流程是什么<br>科研经费报销的流程<br>学校合同审批要找哪些部门</td></tr>
+          <tr><td><b>党建与思政制度智能体</b></td><td>提供党建与思政制度咨询和查询服务</td><td>三会一课的具体要求是什么<br>党员发展需要什么条件<br>党组织纪检委员的职责有哪些</td></tr>
+          <tr><td><b>教育教学管理制度智能体</b></td><td>提供教育教学管理制度的查询和解读</td><td>学生学籍管理的相关规定<br>学生转专业的条件和流程<br>奖学金评选的办法是什么</td></tr>
+          <tr><td><b>科技研发制度智能体</b></td><td>提供科技研发制度的查询和咨询服务</td><td>科研经费报销有什么流程要求<br>纵向科研项目如何申报<br>学校专利如何申请和管理</td></tr>
+          <tr><td><b>社会服务制度智能体</b></td><td>提供社会服务制度的查询和咨询服务</td><td>产业学院建设管理办法<br>校企合作项目如何管理<br>社会培训服务有什么规定</td></tr>
+          <tr><td><b>财务与资产管理制度智能体</b></td><td>提供财务与资产管理制度的查询和解读</td><td>合同管理办法的审批流程<br>经费报销需要哪些材料<br>固定资产如何处置</td></tr>
+          <tr><td><b>人事管理制度智能体</b></td><td>提供人事管理制度的查询和解读</td><td>双师型教师认定的条件<br>教师请假流程是什么<br>教职工年度考核的规定</td></tr>
+          <tr><td><b>服务保障制度智能体</b></td><td>提供服务保障制度的查询和咨询</td><td>会议室使用管理规定<br>校园报修流程是什么<br>公务用车管理办法</td></tr>
+          <tr><td><b>民主监督制度智能体</b></td><td>提供民主监督制度的查询和咨询</td><td>关工委学生委员的职责<br>校务公开包含哪些内容<br>二级教代会行使什么职权</td></tr>
+        </table>
+      </div>
+      <h3>制度建设类使用步骤</h3>
+      <ul class="steps">
+        <li><span>根据问题所属业务选择对应智能体：不确定归属时先用<b>「制度问答智能体」</b>综合查询，再按回答指向进入更细的专项智能体。</span></li>
+        <li><span>提问时写清<b>业务对象与事项</b>，例如「教职工因私出国（境）审批流程」比「出国怎么办」更容易命中制度条款。</span></li>
+        <li><span>阅读回答时先看结论与办理步骤，再展开文末<b>「原文引用（N）」</b>核对文档名、条款位置与「问 / 答」原文。</span></li>
+        <li><span>如果回答提示资料不足或引用了旧制度，请换用同义关键词重新提问，或联系对应主管部门确认最新口径。</span></li>
+      </ul>
+      <div class="tip b"><b>使用提示：</b>制度建设类回答中的「原文引用」可点击查看出处文档与条款；知识库没有覆盖的问题，智能体会如实说明，建议咨询对应主管部门。</div>
+
+      <h2>锡锡导员类（11 个）</h2>
+      <p>面向学院 / 全校学生数据的自然语言查询，接入学校数仓 MCP 查询服务，覆盖学生信息、成绩、门禁、请假、消费、处分等数据。10 个学院各有一个专属智能体，另有一个面向校领导的全校智能体。</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:36%">智能体</th><th>覆盖范围 / 典型问法</th></tr>
+          <tr><td><b>锡锡导员-机械工程学院</b></td><td>查询机械工程学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-控制工程学院</b></td><td>查询控制工程学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-设计艺术学院</b></td><td>查询设计艺术学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-汽车与交通工程学院</b></td><td>查询汽车与交通工程学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-集成电路学院</b></td><td>查询集成电路学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-国教院</b></td><td>查询国教院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-财经学院</b></td><td>查询财经学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-管理学院</b></td><td>查询管理学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-文旅学院</b></td><td>查询文旅学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-物联网工程学院</b></td><td>查询物联网工程学院学生信息、成绩、门禁、请假、消费与处分数据</td></tr>
+          <tr><td><b>锡锡导员-全校</b></td><td>面向校领导的全校数据查询：在校生统计、宿管考勤、教职工、科研、评教与综合看板；如「全校有多少在校生？」「各学院人数分布如何？」「最新考勤日有多少学生未归寝？」</td></tr>
+        </table>
+      </div>
+      <p>学院智能体的典型问题包括「本学院有多少在校生？」「最新考勤日有多少学生未归寝？」「各专业人数分布如何？」等，可按页面建议问题直接开始。</p>
+      <h3>使用步骤</h3>
+      <ul class="steps">
+        <li><span>按<b>所属学院</b>选择「锡锡导员-{学院}」；只有具备全校数据范围的账号才可使用「锡锡导员-全校」。</span></li>
+        <li><span>进入对话页后可直接点击欢迎语下方的建议问题，或在输入框用自然语言描述要查的对象、时间范围与指标。</span></li>
+        <li><span>回答会以文字结论 + 统计表形式返回，并注明统计日期与数据来源；先核对时间口径（如「最新考勤日」是哪一天）再引用数字。</span></li>
+        <li><span>需要继续下钻时，在同一会话中追问，例如「按专业再拆一下」「只看大一学生」；对话过长时按上下文提示新建会话。</span></li>
+        <li><span>查询结果受账号权限与学院范围限制；若回答为空或提示无权限，请确认账号所属学院与数据范围是否正确。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:22%">可查数据方向</th><th>典型问法示例</th></tr>
+          <tr><td><b>学生规模与分布</b></td><td>本学院有多少在校生？各专业人数分布如何？各年级人数分别是多少？</td></tr>
+          <tr><td><b>宿管考勤</b></td><td>最新考勤日有多少学生未归寝？本周晚归情况如何？</td></tr>
+          <tr><td><b>成绩与学业</b></td><td>某专业平均成绩如何？有多少学生挂科？</td></tr>
+          <tr><td><b>门禁、请假、消费</b></td><td>本周请假人数有多少？某月食堂消费总体情况如何？</td></tr>
+          <tr><td><b>处分等其他数据</b></td><td>本学院今年处分情况统计（按授权范围返回）</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-chat-college.webp" alt="锡锡导员全校问答"><figcaption>锡锡导员-全校实测：自然语言问数后返回在校生总数与各学院分布表，并注明统计日期与数据来源</figcaption></figure>
+      <div class="tip y"><b>数据口径与隐私：</b>考勤类数据约有 1–2 天同步延迟；数据按账号权限和学院范围返回；涉及个人信息的查询仅限授权岗位，结果请勿外传。</div>
+
+      <h2>招生就业类（2 个）</h2>
+      <h3>智慧就业智能体</h3>
+      <p><b>用途：</b>读取学号自动带出学籍画像（专业 / 年级），结合校招岗位库为你匹配适合的工作，并逐条说明推荐理由与可补短板；岗位信息来自公开校招渠道，仅供参考。试试说：「帮我推荐适合我的岗位」。</p>
+      <ul class="steps">
+        <li><span>使用<b>学生账号</b>登录 AI 中台（就业岗位推荐按学号关联学籍与成绩数据）；教职工账号未关联在校学籍，会提示使用学生账号。</span></li>
+        <li><span>进入智慧就业智能体，页面会展示<b>学籍画像卡</b>，核对专业、年级等信息是否正确。</span></li>
+        <li><span>在<b>就业意向卡</b>中设置<b>意向城市</b>（南京 / 苏州 / 无锡 / 南通 / 常州 / 扬州 / 不限）、<b>岗位类型</b>（全职 / 实习 / 都看）、<b>期望月薪</b>（5K 以下 / 5-8K / 8-12K / 12K 以上 / 不限）。</span></li>
+        <li><span>点击<b>「为我生成岗位推荐」</b>，或直接输入「帮我推荐适合我的岗位」「我想找无锡的实习」。</span></li>
+        <li><span>查看岗位推荐卡片：逐条列出岗位信息、<b>匹配分、推荐理由与可补短板</b>；岗位库每日自动同步，具体招聘要求以企业原文为准。</span></li>
+        <li><span>调整意向城市、岗位类型或期望月薪后可重新生成推荐；如推荐不满意，可把意向放宽（如城市选「不限」或薪资选「不限」）再试。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-chat-employment.webp" alt="智慧就业智能体"><figcaption>智慧就业智能体：支持按意向城市、岗位类型与期望月薪限定范围；未关联到在校学籍的账号会提示使用学生账号登录</figcaption></figure>
+
+      <h3>行业指令智能体</h3>
+      <p><b>用途：</b>按学校专业集群聚合行业公开资讯，对话查询行业动态、政策与技术趋势，附要点综述与原文链接。</p>
+      <ul class="steps">
+        <li><span>进入对话页，页面会先按你的学院推荐<b>近 14 天行业动态</b>，显示领域、来源与日期，点击标题可在新窗口查看原文。</span></li>
+        <li><span>在输入框直接提问行业方向，例如「智能制造最近有什么动态」「集成电路本周要闻」「机器人行业最近的政策」「物联网本月资讯」。</span></li>
+        <li><span>阅读回答时先看<b>要点综述</b>，再展开编号资讯卡片，逐条核对领域、来源、日期与「原文」链接。</span></li>
+        <li><span>需要追溯原始信息时点击卡片上的<b>「原文」</b>；采集器每 30 分钟更新一轮，资讯来自公开行业渠道，仅供参考，以原文为准。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-chat-industry.webp" alt="行业指令智能体首页"><figcaption>行业指令智能体进入后的初始界面：先按学院展示近 14 天精选行业动态，可直接点击资讯阅读或在下方向行业智能体提问</figcaption></figure>
+      <figure class="doc-fig"><img src="guide-assets/g-chat-industry-answer.webp" alt="行业指令智能体问答"><figcaption>行业指令智能体实测：先给出要点综述，再列出编号资讯卡片，每条附领域、来源、日期与「原文」链接</figcaption></figure>
+
+      <h2>教师工作类（1 个）</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">智能体</th><th style="width:36%">主要用途</th><th>使用说明</th></tr>
+          <tr><td><b>智能填报智能体</b></td><td>提供智能表单填报和数据录入服务</td><td>点击后跳转外部智能填报平台（dcs.dataonv.com 的 fillingAssistant）；日常表单填报也推荐使用 AI 教师工作台内置的「智能填报」，支持预置模板、自定义模板 OCR 解析与 Word / PDF 导出</td></tr>
+        </table>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:28%">对比项</th><th>智能体广场 · 智能填报智能体</th><th>AI 教师工作台 · 智能填报</th></tr>
+          <tr><td><b>入口位置</b></td><td>智能体广场「教师工作」分类</td><td>顶部导航「AI 教师工作台」→ 智能填报</td></tr>
+          <tr><td><b>使用方式</b></td><td>跳转外部智能填报平台</td><td>内置向导，自动带出登录身份与数仓字段，支持自定义模板上传</td></tr>
+          <tr><td><b>导出能力</b></td><td>以外部平台页面为准</td><td>预置官方模板导出 Word（.docx），自定义模板导出 PDF（浏览器打印）</td></tr>
+          <tr><td><b>推荐场景</b></td><td>需要使用外部平台既有表单能力时</td><td>日常校内表格填报、年度考核、横向项目立项等</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-plaza-teacher.webp" alt="教师工作分类"><figcaption>「教师工作」分类：智能填报智能体已上线，其余卡片显示建设中</figcaption></figure>
+
+      <h2>如何选择智能体</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:38%">你的需求</th><th>推荐使用</th></tr>
+          <tr><td>查学校制度、办事流程、制度原文</td><td>制度建设类智能体（或「制度问答智能体」综合查询）</td></tr>
+          <tr><td>查学院 / 全校学生数据、考勤、成绩、消费等</td><td>锡锡导员（按所属学院或全校）</td></tr>
+          <tr><td>找工作、找实习、看岗位匹配</td><td>智慧就业智能体（学生账号）</td></tr>
+          <tr><td>看行业动态、政策与技术趋势</td><td>行业指令智能体</td></tr>
+          <tr><td>填报表单、生成 Word / PDF 材料</td><td>AI 教师工作台「智能填报」或智能填报智能体</td></tr>
+          <!-- 过渡版下线（恢复 AI 办事时解开）：
+          <tr><td>问政策规则并找业务系统入口</td><td>AI 教师工作台「AI 办事对话」</td></tr>
+          -->
+        </table>
+      </div>
+
+      <h3>高效提问四要素</h3>
+      <ul class="steps">
+        <li><span><b>对象：</b>说明涉及谁或哪个范围，例如「新入职教师」「机械工程学院大二学生」「本学院」。</span></li>
+        <li><span><b>时间：</b>必要时带上时间范围，例如「2026 年 12 月」「最近 14 天」「最新考勤日」。</span></li>
+        <li><span><b>指标或事项：</b>明确要查的数据或要办的事，例如「未归寝人数」「请假流程」「岗位推荐」。</span></li>
+        <li><span><b>期望输出：</b>可补充「按专业拆分」「给出办理入口」「列出原文出处」，让回答更贴近你的使用场景。</span></li>
+      </ul>
+      <div class="tip b"><b>不确定用哪个？</b>从「制度问答智能体」或首页搜索框开始，用业务关键词（请假、报销、考勤、就业）定位；本清单中各分类的数量会随平台上线进度变化，以广场实时显示为准。</div>
+      <div class="tip y"><b>请注意：</b>所有智能体回答均由 AI 生成，请结合原文与实际情况核对；岗位信息来自公开校招渠道，制度与办理事项以主管部门最新通知为准，个人数据请勿外传。</div>
+    </div>
+
+    <!-- AI 数据洞察 -->
+    <div class="doc-page" id="pg-insight">
+      <h1>AI 数据洞察</h1>
+      <p class="lead">汇聚宿管考勤、门禁、消费、学业等全域数据，自动分析异常线索并生成跟进建议；当前包含「洞察总览」与「AI 场景分析」两个标签页。</p>
+
+      <h2>权限与数据范围</h2>
+      <p>本页聚合洞察仅对<b>授权账号</b>开放（仅统计汇总，不涉及个体数据）；业务分析工作台涉及学生个人信息，须使用统一身份认证登录且具备对应业务权限。需要开通请联系信息化与数据服务中心（dcc@wxut.edu.cn）。</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:28%">账号数据范围</th><th>可见内容</th></tr>
+          <tr><td><b>学院账号</b></td><td>仅可查看本学院数据</td></tr>
+          <tr><td><b>配置为「全校」的账号</b></td><td>可查看与切换全部学院（如校资助中心）</td></tr>
+        </table>
+      </div>
+      <div class="tip y"><b>说明：</b>本指南部分工作台截图使用管理员 / 全校账号采集，用于展示完整页面；普通授权账号看到的学院选项与数据范围以自身权限为准。</div>
+      <h3>访问步骤</h3>
+      <ul class="steps">
+        <li><span>确认已使用统一身份认证登录，且账号具备 AI 数据洞察权限；普通账号在顶部导航中看不到「AI 数据洞察」入口。</span></li>
+        <li><span>点击顶部导航<b>「AI 数据洞察」</b>（<code>#/insight</code>）进入页面；未登录或权限不足时页面会给出提示，请联系信息化与数据服务中心申请授权。</span></li>
+        <li><span>进入后先确认页面顶部说明中的页面定位与数据范围；后续打开具体工作台时，筛选条件会按账号数据范围限制。</span></li>
+      </ul>
+
+      <h2>洞察总览</h2>
+      <ul class="steps">
+        <li><span>点击顶部导航<b>「AI 数据洞察」</b>进入页面，默认位于<b>「洞察总览」</b>标签。</span></li>
+        <li><span>总览页展示全校运行态势与聚合统计，供授权账号快速了解整体情况；页面内容为汇总指标，不展示学生个人明细。</span></li>
+        <li><span>先浏览顶部摘要与关键指标，再结合业务关注点判断是否需要进入具体场景分析。</span></li>
+        <li><span>点击<b>「AI 场景分析」</b>标签切换到业务分析工作台；学院账号看到的总览与工作台数据以本学院范围为准。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-insight-overview.webp" alt="AI 数据洞察总览"><figcaption>AI 数据洞察：顶部说明页面定位与数据范围，可切换「洞察总览 / AI 场景分析」两个标签</figcaption></figure>
+
+      <h2>AI 场景分析</h2>
+      <ul class="steps">
+        <li><span>切换到<b>「AI 场景分析」</b>标签，查看面向业务部门的分析应用卡片。</span></li>
+        <li><span>卡片展示图标、标题、刷新时间、描述、标签与状态：已开放的工作台显示<b>「进入分析 →」</b>，规划中的工作台按钮为<b>「敬请期待」</b>。</span></li>
+        <li><span>点击已开放工作台的<b>「进入分析 →」</b>即可进入对应分析页面；进入后左上角可通过<b>「← 返回数据洞察」</b>回到本列表。</span></li>
+      </ul>
+      <p>当前线上开放的工作台包括：<b>精准资助分析、学生安全分析、学业预警分析</b>；<b>学生心理健康关怀</b>处于规划中（敬请期待）。其余分析场景将按授权逐步开放。</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">工作台</th><th style="width:18%">当前状态</th><th>面向条线与主要线索</th></tr>
+          <tr><td><b>精准资助分析</b></td><td>已开放</td><td>学工 / 资助中心：一卡通食堂消费频次与单顿均价等隐性困难识别信号</td></tr>
+          <tr><td><b>学生安全分析</b></td><td>已开放</td><td>学工 / 保卫条线：宿管考勤未归寝频次，扣除请假与门禁核销后的净未归</td></tr>
+          <tr><td><b>学业预警分析</b></td><td>已开放</td><td>学工 / 教务条线：最近完整学期挂科门数与平均分</td></tr>
+          <tr><td><b>学生心理健康关怀</b></td><td>规划中</td><td>后续计划综合消费变化与归寝异常等线索，暂不可进入</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-insight-scenes.webp" alt="AI 场景分析工作台列表"><figcaption>AI 场景分析：按业务条线展示工作台卡片，已开放卡片可进入分析，规划中卡片显示「敬请期待」</figcaption></figure>
+
+      <h2>精准资助分析</h2>
+      <p><b>定位：</b>基于一卡通消费行为的隐性困难识别——「吃得勤 + 吃得省」多信号模型，面向学工 / 资助中心。</p>
+      <ul class="steps">
+        <li><span>在 AI 场景分析中点击<b>「精准资助分析」</b>的「进入分析 →」；左上角可用<b>「← 返回数据洞察」</b>返回。</span></li>
+        <li><span>选择时间窗：<b>近 14 天 / 近 30 天 / 近 60 天 / 近 90 天</b>，页面会自动刷新 KPI、AI 洞察摘要与名单。</span></li>
+        <li><span>查看顶部 KPI（观察窗、活跃消费人数及红 / 黄 / 绿灯线索数等）与「AI 数据洞察」摘要。</span></li>
+        <li><span>使用筛选区选择学院、输入学号 / 姓名搜索；点击「重置」清空筛选条件。</span></li>
+        <li><span>点击名单行查看详情弹窗，查看信号分解与<b>「明细 · 消费趋势」</b>。</span></li>
+        <li><span>如账号具备导出权限，点击<b>「⤓ 导出名单 ▾」</b>，选择「导出 Excel（.xls）」或「导出 CSV（.csv）」，导出当前筛选结果。</span></li>
+      </ul>
+      <h3>页面区域与操作</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:22%">区域</th><th>内容与用途</th></tr>
+          <tr><td><b>时间窗</b></td><td>近 14 天 / 近 30 天 / 近 60 天 / 近 90 天，切换后 KPI、摘要与名单同步刷新</td></tr>
+          <tr><td><b>KPI 卡片</b></td><td>观察窗、活跃消费人数及红 / 黄 / 绿灯线索数等汇总指标</td></tr>
+          <tr><td><b>AI 数据洞察摘要</b></td><td>对当前时间窗与范围内的主要线索与变化做文字归纳，帮助快速定位关注方向</td></tr>
+          <tr><td><b>筛选区</b></td><td>学院选择、学号 / 姓名搜索与「重置」；筛选条件同时作用于名单与导出结果</td></tr>
+          <tr><td><b>名单表格</b></td><td>按档位展示线索名单，点击任意行打开学生详情弹窗</td></tr>
+          <tr><td><b>详情弹窗</b></td><td>展示信号分解与「明细 · 消费趋势」，用于逐项核对判定依据</td></tr>
+          <tr><td><b>导出菜单</b></td><td>「⤓ 导出名单 ▾」提供 Excel（.xls）与 CSV（.csv），导出当前筛选结果</td></tr>
+        </table>
+      </div>
+      <h3>典型使用流程</h3>
+      <ul class="steps">
+        <li><span>先选时间窗（例如近 30 天），阅读 AI 数据洞察摘要并记录红 / 黄 / 绿灯线索数量。</span></li>
+        <li><span>用学院与学号 / 姓名筛选缩小范围，逐行打开详情弹窗核对信号分解与消费趋势。</span></li>
+        <li><span>需要线下核实时导出当前筛选名单，按学校资助流程开展谈心谈话与家庭情况复核。</span></li>
+        <li><span>复核结论通过线下流程反馈，不以系统档位直接作出困难认定。</span></li>
+      </ul>
+      <p><b>口径说明：</b>「暖心饭卡」模式关注观察窗内在食堂窗口机（窗口号 1000–8999）就餐频次≥40 顿、单顿均价等信号，并在同学院同年级内计算分位；样本量需≥5。红灯为 P5 以下（高关注）、黄灯为 P5–P15（中关注）、绿灯为 P15–P40（低关注）。本页结果为 AI 数据洞察生成的工作线索，不构成困难认定。</p>
+      <figure class="doc-fig"><img src="guide-assets/g-insight-funding.webp" alt="精准资助分析工作台"><figcaption>精准资助分析：时间窗、AI 洞察摘要与 KPI 卡片；下方支持按学院、学号 / 姓名筛选与导出名单（截图截取至 KPI 与图表区，不含学生明细）</figcaption></figure>
+      <div class="tip y"><b>个人信息与审计：</b>名单含学生个人信息，仅限授权岗位查看；导出操作将记录审计日志。请结合谈心谈话、家庭情况复核后按学校资助流程处理，不得仅凭系统线索作出认定。</div>
+
+      <h2>学生安全分析</h2>
+      <p><b>定位：</b>基于宿管考勤的未归寝频次识别（仅在校生，已扣请假与门禁核销），面向学工与保卫条线。</p>
+      <ul class="steps">
+        <li><span>在 AI 场景分析中进入<b>「学生安全分析」</b>，选择近 14 / 30 / 60 / 90 天时间窗。</span></li>
+        <li><span>查看 KPI 与「AI 数据洞察」摘要；使用学院筛选、学号 / 姓名搜索与重置。</span></li>
+        <li><span>点击名单行查看详情弹窗，在 <b>「明细 · 请假核验」</b> 中核对原始未归、请假核销、门禁核销与净未归夜数。</span></li>
+        <li><span>如账号具备导出权限，可通过<b>「⤓ 导出名单 ▾」</b>导出当前筛选名单（Excel / CSV）。</span></li>
+      </ul>
+      <h3>页面区域与操作</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:22%">区域</th><th>内容与用途</th></tr>
+          <tr><td><b>时间窗</b></td><td>近 14 天 / 近 30 天 / 近 60 天 / 近 90 天，切换后统计与名单刷新</td></tr>
+          <tr><td><b>KPI 与摘要</b></td><td>汇总指标与「AI 数据洞察」文字归纳，用于快速了解整体情况</td></tr>
+          <tr><td><b>筛选区</b></td><td>学院筛选、学号 / 姓名搜索与「重置」</td></tr>
+          <tr><td><b>名单与详情弹窗</b></td><td>点击行打开详情，在「明细 · 请假核验」逐夜核对未归、请假核销、门禁核销与净未归</td></tr>
+          <tr><td><b>导出菜单</b></td><td>「⤓ 导出名单 ▾」导出当前筛选名单（Excel / CSV），操作记录审计日志</td></tr>
+        </table>
+      </div>
+      <h3>口径与档位</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">口径项</th><th>说明</th></tr>
+          <tr><td><b>分析范围</b></td><td>仅在校生（学籍 <code>sfzx='01'</code>），休学、保留学籍、退学、毕业等非在校学生不纳入</td></tr>
+          <tr><td><b>未归记录</b></td><td>宿管考勤中 <code>state=6</code> 记为未归寝</td></tr>
+          <tr><td><b>请假核销</b></td><td>与有效请假日期重叠的未归夜属准假离校，不计入净未归</td></tr>
+          <tr><td><b>门禁核销</b></td><td>未请假但当晚 18:00 后或次日 06:00 前刷开本楼「进」通道机的夜视为深夜回楼，不计入净未归</td></tr>
+          <tr><td><b>净未归</b></td><td>扣除请假核销与门禁核销后的未归夜数；红灯=净未归≥8 次，黄灯=3–7 次，绿灯=1–2 次</td></tr>
+          <tr><td><b>使用边界</b></td><td>未归≠违纪；晚归时间字段暂不可用；结果仅为工作线索，须人工核实并按学校流程处理</td></tr>
+        </table>
+      </div>
+      <p><b>典型使用流程：</b>选择时间窗 → 阅读摘要与 KPI → 筛选学院或搜索学生 → 打开详情核对逐夜核验明细 → 必要时导出名单交学工 / 保卫条线线下核实。</p>
+      <figure class="doc-fig"><img src="guide-assets/g-insight-safety.webp" alt="学生安全分析工作台"><figcaption>学生安全分析：时间窗、AI 洞察摘要与 KPI 卡片；详情弹窗提供逐夜请假 / 门禁核验（截图为页面顶部区，不含学生明细）</figcaption></figure>
+
+      <h2>学业预警分析</h2>
+      <p><b>定位：</b>基于成绩数据的挂科门数与平均分识别，面向学工与教务条线，按最近完整学期统计。</p>
+      <ul class="steps">
+        <li><span>在 AI 场景分析中进入<b>「学业预警分析」</b>，页面顶部展示统计学期与统计区间；先确认统计的是哪个学期。</span></li>
+        <li><span>查看 KPI（有成绩学生、纳入统计人数等）与「AI 数据洞察」摘要。</span></li>
+        <li><span>使用学院、年级筛选与学号 / 姓名搜索，或点击「重置」清空筛选条件。</span></li>
+        <li><span>点击名单行查看学生详情，在 <b>「明细 · 成绩单」</b> 中核对课程门数、挂科门数与平均分。</span></li>
+        <li><span>把需要跟进的线索纳入线下学业帮扶或谈话安排，并按学校流程做好记录。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:22%">档位</th><th style="width:30%">判定规则</th><th>建议关注程度</th></tr>
+          <tr><td><b>红灯</b></td><td>挂科≥3 门</td><td>高关注，优先核实与跟进</td></tr>
+          <tr><td><b>黄灯</b></td><td>挂科 2 门</td><td>中关注，结合平时表现了解情况</td></tr>
+          <tr><td><b>绿灯</b></td><td>挂科 1 门且平均分低于 65</td><td>关注成绩波动，按需提醒</td></tr>
+        </table>
+      </div>
+      <p><b>口径说明：</b>结果为 AI 数据洞察生成的工作线索，仅供相应授权岗位参考，不构成学业处分或其他定性结论。</p>
+      <figure class="doc-fig"><img src="guide-assets/g-insight-academic.webp" alt="学业预警分析工作台"><figcaption>学业预警分析：统计学期、AI 洞察摘要与 KPI 指标卡（截图为页面顶部区，不含学生明细）</figcaption></figure>
+
+      <h2>学生心理健康关怀（规划中）</h2>
+      <p>该工作台当前处于<b>规划中</b>，在 AI 场景分析卡片上显示「敬请期待」，暂不可进入。后续计划综合消费变化与归寝异常等线索，为授权岗位提供关怀参考；正式开放时间与口径以平台公告和主管部门通知为准。</p>
+
+      <h2>导出、隐私与免责</h2>
+      <h3>导出名单步骤</h3>
+      <ul class="steps">
+        <li><span>先在页面中选择时间窗并设置好学院、年级、学号 / 姓名等筛选条件，确认名单范围就是你需要的范围。</span></li>
+        <li><span>如账号具备导出权限，点击页面上的<b>「⤓ 导出名单 ▾」</b>，按需选择<b>「导出 Excel（.xls）」</b>或<b>「导出 CSV（.csv）」</b>。</span></li>
+        <li><span>浏览器会下载当前筛选结果的文件；打开后核对列名与记录数是否与页面一致。</span></li>
+        <li><span>导出文件含学生个人信息，请按学校数据安全要求存放在授权设备与受控目录，用完后及时清理，不得转发至无关人员或上传到公共网盘。</span></li>
+        <li><span>如导出菜单不可用或提示无权限，说明当前账号未开通导出权限，请联系信息化与数据服务中心评估。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:30%">项目</th><th>说明</th></tr>
+          <tr><td><b>导出格式</b></td><td>Excel（.xls）与 CSV（.csv）两种，导出当前筛选结果</td></tr>
+          <tr><td><b>导出列（以精准资助名单为例）</b></td><td>学号、姓名、学院、年级、档位、窗口就餐(顿)、单顿均价(元)、窗口食堂支出(元)、消费分位</td></tr>
+          <tr><td><b>审计</b></td><td>导出操作将记录审计日志（操作人、时间与导出范围）</td></tr>
+          <tr><td><b>数据范围</b></td><td>学院账号仅可见本学院；配置为「全校」的账号可切换全部学院；系统只返回账号授权范围内的数据</td></tr>
+          <tr><td><b>使用边界</b></td><td>学生个人信息仅限授权岗位查看；所有结果均为 AI 数据洞察生成的工作线索，不构成困难认定、违纪认定或其他定性结论，须经人工复核并按学校流程处理</td></tr>
+          <tr><td><b>免责说明</b></td><td>洞察结果是数据辅助线索，不替代主管部门的业务判断与正式文书；对外引用或处理时应以人工复核结论为准</td></tr>
+        </table>
+      </div>
+      <p>其他页面功能请继续查看 <b><a class="jump" data-jump="teacher">AI 教师工作台</a></b> 与 <b><a class="jump" data-jump="faq">常见问题</a></b>。</p>
+    </div>
+
+    <!-- AI 教师工作台 -->
+    <div class="doc-page" id="pg-teacher">
+      <h1>AI 教师工作台</h1>
+      <p class="lead">面向全校教职工的一站式 AI 工作台，当前开放「智能填报」「行业动态」两个模块。</p>
+
+      <h2>进入工作台与模块导航</h2>
+      <ul class="steps">
+        <li><span>点击顶部导航<b>「AI 教师工作台」</b>（<code>#/teacher</code>）进入。</span></li>
+        <li><span>页面顶部显示工作台说明与模块标签：<b>全部 / 智能填报 / 行业动态</b>；点击标签可只看对应模块。</span></li>
+        <li><span>「全部」视图按顺序展示两个模块：智能填报（选择模板或上传 PDF 模板）、行业动态（本院系个性化信息流）。</span></li>
+        <li><span>「智能填报」板块标题右侧提供<b>「智能填报记录」</b>快捷入口，进入 <code>#/teacher/form/records</code> 查看历史填报。</span></li>
+        <li><span><b>登录要求：</b>智能填报需要登录后使用；未登录访问会提示先通过统一身份认证登录。工作台面向全校教职工开放。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-transition.webp" alt="AI 教师工作台（过渡版）"><figcaption>过渡版 AI 教师工作台：仅保留「智能填报」与「行业动态」，「智能填报记录」入口在智能填报板块标题右侧</figcaption></figure>
+      <!-- 过渡版下线（恢复 AI 办事时解开，需配新截图）：
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-home.webp" alt="AI 教师工作台首页"><figcaption>AI 教师工作台：顶部为模块标签与说明，下方依次为 AI 办事、智能填报与行业动态</figcaption></figure>
+      -->
+
+      <!-- 过渡版下线（恢复 AI 办事时解开本段注释）：AI 办事对话 -->
+      <!--
+      <h2>AI 办事对话</h2>
+      <h3>发起咨询</h3>
+      <ul class="steps">
+        <li><span>在工作台点击<b>「AI 办事对话」</b>卡片进入，或在 AI 办事区域直接使用快捷提问。</span></li>
+        <li><span>进入后页面显示欢迎语「你好，我是 AI 办事助手。告诉我需要办理的事项，我会为你整理相关的政策规则、所需材料与业务系统入口。」与快捷问题。</span></li>
+        <li><span>在输入框描述要办的事项（最多 500 字，例如「我想处理一下我的请假信息，需要走什么流程？」），也可以点击下方快捷问题：<b>我想处理一下我的请假信息、职称评审需要哪些条件和材料？、年度考核登记表怎么填？、科研业绩统计包含哪些内容？、教师基本信息采集需要核对什么？</b></span></li>
+        <li><span>发送前若输入为空，页面会提示「请先输入要办理的事项或问题」；发送后按钮变为「正在查询…」。</span></li>
+        <li><span>查询期间页面展示生成步骤：<b>① 检索学校制度知识库 → ② 整理规则要点与制度依据 → ③ 匹配对应业务系统入口</b>，并提示「正在检索学校制度知识库，整理相关规则与办理入口…」。</span></li>
+        <li><span>查询失败时会显示错误信息并提供<b>「重试」</b>按钮；也可在支持 <code>?q=</code> 参数的页面链接中直接带上问题打开，系统会自动发起咨询并在完成后把地址更新为本次咨询结果页。</span></li>
+        <li><span>页面顶部提示条说明：<b>AI 依据学校制度知识库回答 · 无法在本页直接提交，请点击回复中的「前往办理」前往对应业务系统</b>。</span></li>
+      </ul>
+
+      <h3>看懂回复</h3>
+      <p>结果区先显示<b>「咨询问题」</b>标签与你的提问，再展示结构化回复：</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">回复模块</th><th>内容与用途</th></tr>
+          <tr><td><b>结论摘要</b></td><td>概括能否办理、核心条件与主要办理路径；如有特别提醒会以提示条显示</td></tr>
+          <tr><td><b>政策规定与办理条件</b></td><td>列出适用制度与办理前提条件（如对象范围、时间要求）</td></tr>
+          <tr><td><b>所需材料</b></td><td>列出需要准备的材料清单</td></tr>
+          <tr><td><b>办理步骤</b></td><td>按序号给出操作顺序，便于照步骤执行</td></tr>
+          <tr><td><b>注意事项</b></td><td>容易遗漏的限制、时间节点或常见问题</td></tr>
+          <tr><td><b>制度依据</b></td><td>折叠按钮「制度依据 N 条」，显示涉及文档名标签（最多展示前 3 个），展开后可查看逐条引用：编号、文档名与定位；问答对类型会显示「问 / 答」内容</td></tr>
+          <tr><td><b>办理入口</b></td><td>列出对应业务系统入口；顶部提示「无法在本页直接提交，请点击「前往办理」跳转至对应业务系统」，每项显示系统名称 / 说明与「前往办理」按钮</td></tr>
+          <tr><td><b>操作栏</b></td><td>显示咨询时间与办理状态标签；提供「复制回复」「标记已办完」「进入智能填报」与反馈按钮</td></tr>
+        </table>
+      </div>
+      <div class="tip b"><b>状态标签：</b>回复状态分为<b>「已生成」</b>（刚查询完成）、<b>「办理中」</b>（已发起或跟进办理）与<b>「已完成」</b>（已标记办完）；状态会同步显示在「我的咨询记录」中。</div>
+
+      <h3>复制、办理与进入填报</h3>
+      <ul class="steps">
+        <li><span><b>前往办理：</b>点击办理入口中的<b>「前往办理」</b>，会在新窗口打开人事系统、协同办公、一站式服务大厅等对应业务系统；本页只提供咨询与入口，<b>不能直接提交办理</b>。</span></li>
+        <li><span><b>复制回复：</b>点击<b>「复制回复」</b>将本次回复全文复制到剪贴板，页面提示「已复制本次回复全文」；复制失败时提示「复制失败，请手动选择文本复制」。</span></li>
+        <li><span><b>标记已办完：</b>对关联了填报模板且尚未完成的咨询，可点击<b>「标记已办完」</b>，提示「已标记办理完成」，状态变为「已完成」。</span></li>
+        <li><span><b>进入智能填报：</b>对关联了模板的咨询，点击<b>「进入智能填报」</b>会跳转到对应模板的填报向导，并提示「已进入「模板名」，历史填写内容会自动预填」；处理中按钮显示「处理中…」。若该事项未关联模板会提示「该事项暂未关联可填报模板」，进入失败会显示失败原因或「进入智能填报失败」。</span></li>
+      </ul>
+
+      <h3>反馈回答</h3>
+      <ul class="steps">
+        <li><span>回复底部显示「这个回答有帮助吗？」，可点击<b>「有帮助」</b>或<b>「没帮助」</b>。</span></li>
+        <li><span>点击<b>「有帮助」</b>后提示「感谢反馈：已记录这个回答有帮助」，并显示已提交反馈与<b>「修改反馈」</b>链接。</span></li>
+        <li><span>点击<b>「没帮助」</b>会展开反馈面板：提示「哪些地方没帮到你？（选填，用于持续优化办事指引）」，可选择原因（单选，可再次点击取消）并填写补充说明（最多 500 字，例如「缺少哪份材料、哪个办理入口有问题」）。</span></li>
+        <li><span>在面板中点击<b>「提交反馈」</b>完成记录；点击<b>「取消」</b>收起面板；如之前已评价为「没帮助」，面板中还可点击<b>「改为有帮助」</b>切换评价。</span></li>
+        <li><span>提交失败时会提示失败原因或「反馈提交失败，请稍后重试」；已提交「没帮助」后会显示「已记录：这个回答没有帮助，我们会结合反馈持续优化」与所选原因，可点击「修改反馈」重新填写。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:32%">可通过的反馈原因</th><th>说明</th></tr>
+          <tr><td><b>信息不准确</b></td><td>政策条款、条件或结论与制度原文不一致</td></tr>
+          <tr><td><b>内容不完整</b></td><td>缺少材料、步骤或注意事项</td></tr>
+          <tr><td><b>缺少办理入口</b></td><td>未给出对应业务系统入口或入口不可用</td></tr>
+          <tr><td><b>没解决我的问题</b></td><td>回答与所问事项不匹配或没有回答关键点</td></tr>
+          <tr><td><b>其他</b></td><td>其他问题，可在补充说明中描述</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-office.webp" alt="AI 办事对话页"><figcaption>AI 办事对话：输入要办的事项或点击快捷问题，页面提示回答依据学校制度知识库、不直接提交办理</figcaption></figure>
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-office-answer.webp" alt="AI 办事回答示例"><figcaption>AI 办事回答实测（请假咨询）：按结论摘要、政策规定、所需材料、办理步骤、注意事项、制度依据与办理入口组织</figcaption></figure>
+      <div class="tip b"><b>使用提示：</b>AI 依据学校制度知识库回答，具体办理条件与材料以主管部门最新通知为准；无法在本页直接提交，请通过回复中的「前往办理」跳转业务系统。</div>
+      -->
+
+      <!-- 过渡版下线（恢复 AI 办事时解开本段注释）：我的咨询记录 -->
+      <!--
+      <h2>我的咨询记录</h2>
+      <ul class="steps">
+        <li><span>在 AI 办事对话页点击<b>「我的咨询记录」</b>（<code>#/teacher/office/records</code>）进入；未登录时会提示「我的咨询记录需要登录后使用，请先通过统一身份认证登录」。</span></li>
+        <li><span>页面顶部展示统计卡：<b>累计咨询、办理中、已完成</b>，按数量汇总全部历史咨询。</span></li>
+        <li><span>记录列表按<b>咨询时间倒序</b>排列，页面说明「按咨询时间倒序排列 · 点击任意记录可查看制度规则与办理入口」。</span></li>
+        <li><span>每条记录显示：事项标题、办理状态标签、反馈徽标（有帮助 / 没帮助）、配套模板标签（有模板显示模板名，否则显示「无配套表单」）、咨询问题文本、咨询时间（格式 <code>YYYY-MM-DD HH:mm</code>）与<b>「查看结果」</b>。</span></li>
+        <li><span>点击任意记录可打开当时的结果页，回看制度规则与办理入口，并可在结果页继续复制、标记已办完、进入智能填报或修改反馈。</span></li>
+        <li><span>点击<b>「＋ 发起新咨询」</b>进入新的 AI 办事对话；没有记录时会显示「暂无咨询记录」与「发起新咨询」按钮。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">记录元素</th><th>含义</th></tr>
+          <tr><td><b>办理状态</b></td><td>已生成 / 办理中 / 已完成</td></tr>
+          <tr><td><b>反馈徽标</b></td><td>有帮助（点赞图标）/ 没帮助（点踩图标），未评价时不显示</td></tr>
+          <tr><td><b>模板标签</b></td><td>该事项关联的智能填报表单名称；无关联时显示「无配套表单」，此时不提供「标记已办完」与「进入智能填报」</td></tr>
+          <tr><td><b>查看结果</b></td><td>打开该条咨询的独立结果页（地址形如 <code>#/teacher/office/{记录ID}</code>），刷新或收藏后可直达</td></tr>
+        </table>
+      </div>
+      -->
+
+      <h2>智能填报（预置模板与自定义模板）</h2>
+      <p><b>入口与准备：</b>在工作台「智能填报」区域可以看到预置模板卡片与「自定义模板」上传卡；智能填报会自动带出登录身份与校内数据，因此必须先通过统一身份认证登录，且页面标明<b>仅可为本人填报</b>。板块标题右侧提供<b>「智能填报记录」</b>按钮，可随时进入记录页。</p>
+      <h3>选择预置模板或上传自定义模板</h3>
+      <ul class="steps">
+        <li><span><b>选择预置模板：</b>在模板卡片区选择<b>预置模板</b>（当前页面提供「横向项目立项申请表」「年度考核登记表」等），卡片展示模板名称、字段数量（如「共 N 项字段」）、说明与<b>「进入填报」</b>；带<b>「可导出 Word」</b>标记的模板已内置原版式文件，导出保持官方表格样式。</span></li>
+        <li><span><b>上传自定义模板：</b>点击<b>「自定义模板」</b>卡片，或将文件拖拽到上传区；支持 PDF（也支持 Word / Excel），文件类型不符会提示「仅支持 PDF / Word / Excel 模板文件」。</span></li>
+        <li><span>拖拽文件进入区域时卡片会提示「松开即可上传」；上传后显示「正在解析模板…」，页面说明「OCR 识别表格栏目并由大模型分析填写方式，解析完成后先预览确认再进入填报」。</span></li>
+        <li><span>解析完成后进入预览确认：核对 OCR 识别出的栏目与顺序后，点击<b>「确认进入填报」</b>；如识别不理想可点击<b>「重新上传」</b>换一份文件。</span></li>
+        <li><span><b>自定义模板不会加入模板列表</b>；其填报进度与结果统一在「智能填报记录」中查看，可继续填报或导出。</span></li>
+      </ul>
+
+      <h3>四步填报向导</h3>
+      <p>进入向导后顶部展示四步流程，地址栏会同步为 <code>#/teacher/form/{模板id}/{步骤}</code>（带记录时还会追加记录段），刷新页面可恢复当前模板与步骤：</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:8%">步骤</th><th style="width:24%">名称</th><th>主要操作与说明</th></tr>
+          <tr><td><b>1</b></td><td><b>选择模板</b><br>确定填报表格</td><td>从预置模板列表选择表格，或从自定义模板解析结果进入；选择后同步更新地址栏</td></tr>
+          <tr><td><b>2</b></td><td><b>确认信息 · 填素材</b><br>登录自动带出 + 工作要点</td><td>自动带出登录身份与数仓字段（如姓名、工号、部门、联系方式等），标记 <code>*</code> 的为需要手动填写的必填项；部分审核 / 签署栏由系统说明「不生成、不代填，导出后由相关单位填写签署」；可填写工作要点或初稿，供 AI 起草参考</td></tr>
+          <tr><td><b>3</b></td><td><b>AI 智能填报</b><br>直填字段 · 起草总结</td><td>AI 根据素材与校内数据生成栏目内容与总结，展示「AI数据填报生成」等标签与纸面预览；生成过程中可看到流式内容或「AI 内容正在生成 · 请稍候」</td></tr>
+          <tr><td><b>4</b></td><td><b>预览 · 导出</b><br>核对编辑 · 下载文件</td><td>逐项核对并编辑字段，AI 生成的栏位可点击「AI润色」重新生成；预览即导出效果，确认后导出文件</td></tr>
+        </table>
+      </div>
+      <ul class="steps">
+        <li><span><b>第二步素材与 AI：</b>页面提示 AI 起草的总结仅基于你填写的素材与校内数据，未提供的部分会以通用表述带过；个人信息仅用于本次填报，不做留存共享。</span></li>
+        <li><span><b>第三步生成：</b>AI 生成期间请等待完成后再进入下一步；如果连接中断，页面会提示「AI 连接中断，锡锡仍在后台生成，稍后将自动恢复…」，后台完成后会自动继续；生成时间较长时可稍后从「我的填报记录 · 继续填报」查看。</span></li>
+        <li><span><b>第四步导出：</b>点击<b>「导出」</b>展开菜单选择格式。预置官方模板选择<b>Word 文档（.docx）</b>，导出提示「已导出 Word · 意见与签章区留白线下签署」（或承诺与审批签章区留白）；选择<b>PDF</b>会打开浏览器打印面板，提示「目标选择『存储为 PDF』即可保存」。<b>自定义模板仅支持 PDF</b>（浏览器打印「存储为 PDF」），版式与当前预览一致。</span></li>
+        <li><span><b>签署区留白：</b>预置官方模板导出时，承诺与审批 / 意见与签章区保持空白，需线下手写签署；AI 生成内容请逐句核对后再导出使用。</span></li>
+        <li><span><b>保存与完成：</b>离开或导出前系统会静默保存进度；点击<b>「完成」</b>会把记录显式标记为「已完成」，再次进入仍可恢复全部内容。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-fill.webp" alt="智能填报模板区"><figcaption>智能填报区域：预置模板卡片、自定义模板上传入口与「进入填报」按钮</figcaption></figure>
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-form.webp" alt="智能填报向导"><figcaption>智能填报向导：顶部展示四步流程，第二步「确认信息 · 填素材」自动带出登录身份与数仓字段</figcaption></figure>
+      <div class="tip y"><b>记录与隐私：</b>填报进度与结果可在「智能填报记录」中查看，并继续填报或导出；AI 起草内容仅基于提供素材与校内数据，未提供的部分会以通用表述带过，请核对后使用；个人信息仅用于本次填报，不做留存共享。</div>
+
+      <h2>智能填报记录与导出</h2>
+      <ul class="steps">
+        <li><span>在工作台「智能填报」板块标题右侧点击<b>「智能填报记录」</b>进入全部模板记录（<code>#/teacher/form/records</code>），或从某个模板进入<b>「我的填报记录」</b>（<code>#/teacher/form/{模板}/records</code>，页面标题带该模板名称标签）。</span></li>
+        <li><span>列表展示记录名称、模板、填报教师、进度（已填 / 总字段数）、状态（已完成 / 待补充 / 进行中）、创建与更新时间。</span></li>
+        <li><span>操作列支持<b>「继续填报」</b>（恢复数据并跳回对应步骤）、已完成记录的<b>「下载」</b>（下载原版式 Word，提示「已下载 Word · 意见与签章区留白线下签署」）以及<b>「删除」</b>记录。</span></li>
+        <li><span>没有记录时页面会提示「还没有填报记录，从教师工作台选表填报后会出现在这里」（单模板视图显示「本表还没有填报记录…」）；未登录时会提示先通过统一身份认证登录。</span></li>
+        <li><span>打开历史记录时地址栏会带上模板与记录段，刷新页面可直接恢复到原来的步骤与已填内容。</span></li>
+      </ul>
+
+      <h2>行业动态</h2>
+      <ul class="steps">
+        <li><span>在工作台向下滚动到<b>「行业动态」</b>区域，查看按本院系 / 专业集群推送的近 14 天个性化信息流，页面会显示更新时间。</span></li>
+        <li><span>使用领域筛选切换行业方向，点击「加载更多 / 换一换」获取更多资讯；点击标题可查看原文。</span></li>
+        <li><span>点击右侧<b>「问行业智能体」</b>（或「问{名称}」）可直接进入行业指令智能体，用对话查询具体行业动态、政策与技术趋势。</span></li>
+        <li><span>首页右侧的「行业动态」面板偏平台级信息流，可切换「学院 · 最新 / 全域最新」；工作台「行业动态」偏本院系近 14 天推送。需要按主题或时间追问时，优先使用行业指令智能体。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-teacher-industry.webp" alt="教师工作台行业动态"><figcaption>工作台「行业动态」：展示本院系近 14 天资讯与更新时间，可领域筛选、加载更多或进入行业智能体提问</figcaption></figure>
+      <div class="tip b"><b>相关功能：</b>填表前可以先在「智能填报」选择模板查看需要哪些栏目；更多问题见 <b><a class="jump" data-jump="faq">常见问题</a></b>。</div>
+    </div>
+
+    <!-- 模型服务 -->
+    <div class="doc-page" id="pg-models">
+      <h1>模型服务</h1>
+      <p class="lead">学校本地部署与外部合作的大模型能力统一纳管，智能体经平台统一调用。</p>
+
+      <h2>浏览、搜索与筛选</h2>
+      <ul class="steps">
+        <li><span>点击顶部导航<b>「模型服务」</b>（<code>#/models</code>）进入。页面标题下说明「学校本地部署与外部合作的大模型能力统一纳管 · 智能体经平台统一调用」，顶部提供<b>「大模型价格雷达」</b>横幅入口（按钮「进入价格雷达」）。</span></li>
+        <li><span>在<b>「通用 / 垂类」</b>标签间切换，标签后显示当前分类模型数量。</span></li>
+        <li><span>使用搜索框检索模型名称、供应商、类型或标签（占位提示「搜索模型名称 / 供应商 / 类型 / 标签…」）；搜索后右侧会显示结果计数，如「filtered / total」或「共 N 个」。</span></li>
+        <li><span>左侧筛选区按<b>「模型供应商」「模型类型」</b>分组，每项带数量，可多选叠加筛选；已选条件后点击<b>「重置」</b>清空全部筛选。</span></li>
+        <li><span>模型卡片展示供应商 Logo、模型名称、描述、标签、状态点（服务中 / 接入中 / 建设中）以及「供应商 · 类型」；列表每页 12 个，底部显示「共 N 个模型 · 第 x/y 页」并支持翻页。</span></li>
+        <li><span>点击模型卡片：如果该模型配置了在线体验地址，会直接在新窗口打开体验页；未配置体验地址的模型会打开详情弹窗。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:20%">状态</th><th>页面表现与使用建议</th></tr>
+          <tr><td><b>服务中</b></td><td>状态点为可用状态，模型已接入模型池，可查看详情与调用示例</td></tr>
+          <tr><td><b>接入中</b></td><td>模型正在接入或联调，标签以对应颜色提示，建议关注后续状态变化</td></tr>
+          <tr><td><b>建设中</b></td><td>模型尚未就绪，暂不作为可用能力</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-models.webp" alt="模型服务页面"><figcaption>模型服务：顶部价格雷达入口，通用 / 垂类标签、搜索框、左侧供应商与类型筛选，以及模型卡片列表</figcaption></figure>
+
+      <h2>查看模型详情与调用说明</h2>
+      <ul class="steps">
+        <li><span>点击未配置在线体验的任意模型卡片（如 DeepSeek-R1 系列模型）打开详情弹窗；带在线体验链接的模型会直接打开体验页。</span></li>
+        <li><span>弹窗顶部展示模型名称、供应商 · 类型，右上角为关闭按钮 <b>✕</b>；正文先展示模型描述（灰底说明框）。</span></li>
+        <li><span>接着展示<b>调用前提</b>（见下方提示框）：说明统一网关代理、教师个人开发如何申请 API Key，以及 <code>model</code> 参数的取值规则；若页面显示名称与 API 模型名不同，弹窗中会注明实际调用模型名。</span></li>
+        <li><span>弹窗内提供<b>请求示例（OpenAI 兼容 curl）</b>与<b>响应示例（流式截断）</b>，各自带<b>「复制」</b>按钮；复制成功提示「已复制到剪贴板」并显示「已复制」，复制失败提示「复制失败，请手动选择复制」。</span></li>
+        <li><span>点击右上角「✕」或遮罩关闭弹窗；需要在校外或离线保存示例时，可先复制到本地文档再使用。</span></li>
+      </ul>
+      <div class="tip b">
+        <b>调用前提：</b><br>
+        · 本平台模型经<b>统一网关代理</b>调用，各学院智能体默认使用平台当前生效模型（后台可切换），无需自行申请密钥。<br>
+        · 教师个人开发场景如需直连 API，请联系信息化与数据服务中心（<code>dcc@wxut.edu.cn</code>）开通 API Key 与调用权限。<br>
+        · 示例中的 <code>model</code> 参数以实际调用模型名为准；若页面显示名称与 API 调用模型名不同，以弹窗中的提示为准。
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-models-detail.webp" alt="模型详情弹窗"><figcaption>模型详情弹窗：模型说明、调用前提、OpenAI 兼容请求示例与响应示例，均支持一键复制</figcaption></figure>
+
+      <h2>大模型价格雷达</h2>
+      <ul class="steps">
+        <li><span>在模型服务页顶部点击<b>「进入价格雷达」</b>，进入「大模型价格雷达 · 国内主流模型价格与选型」页面（<code>#/models/radar</code>）。</span></li>
+        <li><span>页面顶栏展示<b>「← 返回模型服务」</b>、标题与<b>「新窗口打开」</b>链接；点击「新窗口打开」可在新标签页单独查看价格雷达页面。</span></li>
+        <li><span>查看国内主流大模型输入 / 输出 / 缓存价格比对、收录模型与厂商数量、最低价格、价格趋势与按任务选型建议。</span></li>
+        <li><span>页面上标注的价格统计日期与模型数量会随数据更新；价格随市场变化，最终以模型厂商官方定价为准。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-models-radar.webp" alt="大模型价格雷达"><figcaption>大模型价格雷达：展示数据日期、收录模型与厂商数量、最低输入 / 输出价及价格对比信息（价格随市场变化，以页面为准）</figcaption></figure>
+
+      <h2>学院如何接入模型能力</h2>
+      <p>模型池面向全校开放：既包括<b>学校本地部署</b>的通用与垂类模型，也包括<b>外部合作伙伴</b>提供的模型服务。各学院如有专业垂类模型建设或模型调用需求，可联系信息化与数据服务中心提出申请，中心将协助完成评估、接入与智能体挂载。</p>
+      <ul class="steps">
+        <li><span><b>明确需求：</b>梳理使用场景（教学 / 科研 / 业务办理）、预计服务对象与调用量，以及是否需要校内本地部署或外部模型服务。</span></li>
+        <li><span><b>提出申请：</b>由学院 / 部门联系信息化与数据服务中心（<code>dcc@wxut.edu.cn</code>），说明所在单位、联系人、拟接入模型或场景与数据边界要求。</span></li>
+        <li><span><b>评估与接入：</b>中心根据模型资源、数据安全与合规要求组织评估，确认后完成模型接入或智能体挂载。</span></li>
+        <li><span><b>使用与维护：</b>学院智能体通过平台统一网关调用模型，无需自行管理密钥；模型变更与生效配置以后台设置为准。</span></li>
+      </ul>
+      <div class="tip y"><b>安全提示：</b>模型服务现阶段以学院 / 部门业务接入为主，个人业务不直接开放 API Key；确有个人开发需求请联系信息中心评估。请勿在页面、代码仓库或公开渠道保存或传播 API Key。</div>
+      <p>需要查看模型在线示例或价格对比的问题，请继续查阅 <b><a class="jump" data-jump="faq">常见问题</a></b>。</p>
+    </div>
+
+    <!-- 知识库中心 -->
+    <div class="doc-page" id="pg-kb">
+      <h1>知识库中心</h1>
+      <p class="lead">上传即建库，处理全自动——原文块 + 问答对双粒度入库，答案带出处。</p>
+
+      <h2>知识库列表与频道</h2>
+      <ul class="steps">
+        <li><span>点击顶部导航<b>「知识库中心」</b>（<code>#/kb</code>）进入；创建知识库、上传文档与维护等操作需先通过统一身份认证登录。</span></li>
+        <li><span>右上角按权限显示<b>「我的智能体」「新建智能体」</b>（具备智能体创建权限或管理员可见）与<b>「新建知识库」</b>（登录用户可见）。</span></li>
+        <li><span>通过标签切换<b>公开知识库 / 部门知识库 / 个人知识库</b>三个频道。</span></li>
+        <li><span>知识库卡片展示图标（按可见性区分）、标签（公开 / 部门库 / 私有 / 审核中）、名称、描述以及<b>文件数 · 块数 · 问答数 · 大小</b>等元数据。</span></li>
+        <li><span>点击卡片进入知识库详情页（<code>#/kb/...</code>），可上传文档、预览原文、查看问答对与做检索测试。</span></li>
+        <li><span>只读共享库（你没有维护权限的公开库或部门库）会提示「该知识库为只读共享库，由具备『知识库管理』权限的用户维护，仅支持预览原文、查看问答对与检索」，此时不能上传或删除文件。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-kb.webp" alt="知识库中心列表"><figcaption>知识库中心：公开 / 部门 / 个人三个频道，卡片展示可见性标签、描述与文件 / 问答等统计</figcaption></figure>
+
+      <h2>新建知识库</h2>
+      <ul class="steps">
+        <li><span>点击右上角<b>「新建知识库」</b>，在弹窗中选择可见范围：</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:22%">可见范围</th><th>说明</th></tr>
+          <tr><td><b>公开库</b></td><td>审核后全校可读，需具备「知识库管理」权限</td></tr>
+          <tr><td><b>部门库</b></td><td>本部门可读，需具备「知识库管理」权限</td></tr>
+          <tr><td><b>个人库</b></td><td>仅自己可见，所有登录用户可创建</td></tr>
+        </table>
+      </div>
+      <ul class="steps">
+        <li><span>填写知识库名称与描述（名称用于卡片展示，描述建议写明资料范围与维护部门），确认可见范围后点击创建。</span></li>
+        <li><span>创建成功后页面提示「知识库『名称』已创建」，新库会出现在对应频道列表中。</span></li>
+        <li><span>如账号没有「知识库管理」权限，弹窗会提示公开库与部门库需权限创建维护，此时可选择创建个人库；需要建设部门或公开共享库请联系信息化与数据服务中心开通权限。</span></li>
+        <li><span>需要供轻量智能体绑定时，请记住这里创建的可见范围：轻量智能体只能绑定个人库或部门库，不能绑定公开库（详见后文）。</span></li>
+      </ul>
+      <figure class="doc-fig"><img src="guide-assets/g-kb-new.webp" alt="新建知识库弹窗"><figcaption>新建知识库弹窗：按需选择公开库、部门库或个人库，并填写名称与描述</figcaption></figure>
+
+      <h2>上传文档与自动入库</h2>
+      <ul class="steps">
+        <li><span>在知识库列表点击卡片进入详情页（<code>#/kb/...</code>）；只读共享库会提示「该知识库为只读共享库，由具备『知识库管理』权限的用户维护，仅支持预览原文、查看问答对与检索」。</span></li>
+        <li><span>在具备维护权限的库中，点击或拖拽文件到上传区即可上传；页面提示：「建议上传 TXT / DOCX / MD 等文本类文件 · 单文件 ≤ 10MB · 暂不支持 PDF · 上传后自动处理入库，无需任何后续操作」。</span></li>
+        <li><span>上传后系统自动完成解析、切块、生成问答对与向量入库，无需手动点击处理；等待文件状态变为<b>「已解析」</b>即可使用。</span></li>
+        <li><span>文件列表展示类型与文件名、大小、问答对数量、状态（如「已解析」）以及<b>预览 / 重建索引 / 删除</b>等操作，支持分页查看。</span></li>
+        <li><span>更新资料时，可直接上传新版文档并删除旧版文件，或在文档更新后点击<b>「重建索引」</b>；已绑定该库的轻量智能体会按最新内容检索。</span></li>
+      </ul>
+      <div class="tip y"><b>格式区别：</b>知识库中心暂<b>不支持 PDF 上传</b>；如果你是教师需要在智能填报中上传 PDF 模板，请使用 AI 教师工作台的「自定义模板」（支持 PDF / Word / Excel OCR 解析），两者不是同一入口。</div>
+      <figure class="doc-fig"><img src="guide-assets/g-kb-detail.webp" alt="知识库详情页"><figcaption>知识库详情：顶部为文件上传区与格式 / 大小说明，中间为文件列表与解析状态，底部为查询测试入口</figcaption></figure>
+
+      <h2>预览原文、问答对与检索测试</h2>
+      <ul class="steps">
+        <li><span><b>预览原文：</b>点击文件行操作列的<b>「预览」</b>可查看解析后的原文内容，核对文字识别与切块是否符合预期。</span></li>
+        <li><span><b>查看问答对：</b>在问答对区域可查看自动生成的问答条目；问答对与原文块两种粒度共同参与检索，回答时可带出处引用。</span></li>
+        <li><span><b>检索测试：</b>页面底部提供<b>「查询测试」</b>：直接检索问答对与原文块、验证入库效果。在检索框输入问题后点击「检索」，查看相关度与出处。</span></li>
+        <li><span><b>判断入库效果：</b>如果期望的文档片段排在前列，说明入库正常；如果检索不到，先确认文件状态为「已解析」且问题表述与文档用词接近，再尝试重建索引。</span></li>
+        <li><span><b>重建与删除：</b>如文档更新或解析异常，可点击文件行<b>「重建索引」</b>重新处理；不再需要的文件可点击「删除」，删除后将不再被检索。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">文件行操作</th><th>作用与注意</th></tr>
+          <tr><td><b>预览</b></td><td>查看解析后的原文与问答对，所有可读用户均可用</td></tr>
+          <tr><td><b>重建索引</b></td><td>重新解析与入库，仅具备维护权限的用户可用；建议在文档更新或解析异常时使用</td></tr>
+          <tr><td><b>删除</b></td><td>从知识库移除该文件，删除后不可恢复，仅具备维护权限的用户可用</td></tr>
+        </table>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">常见情况</th><th>处理方式</th></tr>
+          <tr><td>上传时提示格式不支持</td><td>知识库中心仅支持 TXT / DOCX / MD 等文本类文件，不支持 PDF；请转换格式后再上传</td></tr>
+          <tr><td>单文件超过 10MB</td><td>将文档拆分为多个较小文件分别上传</td></tr>
+          <tr><td>文件长时间未变为「已解析」或内容缺失</td><td>点击「重建索引」重新处理；仍异常可删除后重新上传，或联系信息化与数据服务中心</td></tr>
+          <tr><td>只读共享库无法上传</td><td>该库由具备「知识库管理」权限的用户维护；如需补充资料，请联系库维护部门或信息中心</td></tr>
+        </table>
+      </div>
+
+      <h2>用知识库构建智能体</h2>
+      <p>知识库中心右上角的<b>「我的智能体 / 新建智能体」</b>用于创建<b>轻量知识库问答智能体</b>：选好个人库或部门库，填写名称与提示词，就能生成一个基于绑定资料、答案带原文引用的专属问答助手——不用写代码，也不需要先开通智能体开发平台。</p>
+      <div class="tip b"><b>先分清两条路线：</b>这里的自建智能体是「轻量知识库问答」，只能绑定<b>个人库或部门库</b>，复用知识库中心的检索与引用，适合制度、办事指南、资料汇编等问答；如果需要工作流、多步骤编排、调用外部工具 / API 或 MCP 数据查询等复杂能力，请走「智能体开发平台」（Dify）。两套权限相互独立：轻量问答看<b>「创建智能体」（agent.create）</b>权限，复杂开发看<b>「开发平台」（dev.entry）</b>权限。</div>
+      <figure class="doc-fig"><img src="guide-assets/g-myagents.webp" alt="我的智能体页面"><figcaption>「我的智能体」页面：说明轻量知识库问答的定位与上架流程，右上角为「新建智能体」；卡片区展示你创建的智能体及审批状态（截图为演示账号尚无自建智能体时的空态）</figcaption></figure>
+
+      <h2>创建轻量知识库智能体</h2>
+      <h3>前提条件与入口</h3>
+      <ul class="steps">
+        <li><span><b>确认权限：</b>登录后知识库中心右上角出现<b>「我的智能体」「新建智能体」</b>按钮，说明账号已具备创建轻量智能体的权限（权限点 <code>agent.create</code>，管理员默认可见）。看不到按钮请联系信息化与数据服务中心开通，或由管理员在后台用户管理中开启「创建轻量知识库智能体」；未授权账号直接调用接口也会被拒绝。</span></li>
+        <li><span><b>先准备知识库：</b>在知识库中心创建<b>个人库</b>（仅自己可见）或<b>部门库</b>（本部门可读，创建需「知识库管理」权限）并上传资料，确认文件状态为「已解析」。绑定规则：<b>只能绑定你有权访问且状态就绪的个人库或部门库，不能绑定公开库，且至少绑定一个。</b></span></li>
+        <li><span><b>进入我的智能体：</b>在知识库中心页头点击<b>「我的智能体」</b>进入 <code>#/myagents</code>（顶部导航出现「我的智能体」时也可直达）。页面列出你创建的全部轻量智能体、绑定知识库与审批状态；点击<b>「新建智能体」</b>会自动弹出创建表单。</span></li>
+      </ul>
+
+      <h3>填写创建表单</h3>
+      <ul class="steps">
+        <li><span>在「我的智能体」页点击右上角<b>「新建智能体」</b>（或在知识库中心页头点「新建智能体」），打开创建弹窗。</span></li>
+        <li><span>按下表填写名称、图标、简介、推荐问题、系统提示词与绑定知识库，带 <code>*</code> 的为必填项。</span></li>
+      </ul>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:20%">字段</th><th style="width:12%">是否必填</th><th>说明与示例</th></tr>
+          <tr><td><b>名称 *</b></td><td>必填</td><td>最多 60 字，例如「教务办事助手」。不能为空，否则提示「请填写智能体名称」</td></tr>
+          <tr><td><b>图标</b></td><td>可选</td><td>从 16 个预置图标中选择一个，作为广场卡片与对话中的头像图标</td></tr>
+          <tr><td><b>简介</b></td><td>可选</td><td>最多 500 字，一句话说明它能帮你查什么，会显示在广场卡片与智能体卡片上</td></tr>
+          <tr><td><b>推荐问题</b></td><td>可选</td><td>用竖线 <code>|</code> 分隔多个问题，例如 <code>请假流程是什么？|报销需要哪些材料？</code>；对话页输入框会轮换展示这些问题，帮助使用者快速提问</td></tr>
+          <tr><td><b>系统提示词</b></td><td>可选</td><td>最多 2000 字，定义助手角色、语气与回答重点，例如「你是教务处的办事助手，回答简洁，优先给出办理步骤」。平台会强制追加安全底线：<b>仅依据参考资料回答、用 [编号] 标注依据、资料不足时如实说明</b>，自定义内容无法覆盖该底线</td></tr>
+          <tr><td><b>绑定知识库 *</b></td><td>必填，至少 1 个</td><td>可按知识库名称 / 说明搜索并勾选，右侧实时显示「已选 N 个」；列表只展示你有权访问的<b>个人库 / 部门库</b>及其标签、文件数与块数。不勾选会提示「请至少绑定一个知识库，智能体将依据知识库内容回答」；若没有可选库，请先回知识库中心创建并上传资料</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-myagents-new.webp" alt="新建智能体弹窗"><figcaption>新建智能体弹窗：名称、图标、简介、推荐问题、系统提示词与绑定知识库；截图为管理员演示账号下无个人库 / 部门库时绑定列表为空的状态，账号下有可读库时会列出可选清单并标注「个人库 / 部门库」</figcaption></figure>
+      <ul class="steps">
+        <li><span>点击<b>「保存」</b>完成创建，页面提示「已创建，现在可以点击『对话测试』验证效果」；如输入不完整，弹窗顶部会显示具体校验提示。</span></li>
+        <li><span>新创建的智能体默认为<b>「未提交」</b>状态：仅自己可见、可对话，不会出现在广场。</span></li>
+        <li><span>每人可创建的轻量智能体数量有上限（默认 20 个，以管理员配置为准）；达到上限时请先删除不用的智能体，或联系管理员调整。</span></li>
+      </ul>
+
+      <h3>对话测试</h3>
+      <p>在卡片操作列点击<b>「对话测试」</b>进入该智能体的对话页（<code>#/chat/{id}</code>）。提问后，它会只检索绑定的知识库并用 [1]、[2]… 标注依据，点击引用编号可查看原文出处；资料不足时会如实说明。未上架前只有创建者本人可以对话测试。</p>
+
+      <h2>提交上架审核与状态管理</h2>
+      <p>在「我的智能体」卡片上可以完成提交上架、查看进度、撤回与编辑。卡片顶部的<b>「审批状态」</b>与下方按钮随状态变化：</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:16%">审批状态</th><th style="width:34%">卡片提示</th><th>可见范围与可执行操作</th></tr>
+          <tr><td><b>未提交</b><br><code>private</code></td><td>当前仅自己可见，点击「提交上架」申请在广场公开</td><td>仅创建者本人可对话；操作：对话测试、编辑、提交上架、删除</td></tr>
+          <tr><td><b>待审核</b><br><code>pending</code></td><td>已提交，等待管理员审核（显示申请分类、申请开放范围）；审核结果会更新在本卡片</td><td>不会出现在广场；操作：对话测试、编辑、撤回审核、删除</td></tr>
+          <tr><td><b>已上架广场</b><br><code>published</code></td><td>审核通过，已上架广场（显示访问次数、分类、开放范围）；再次编辑会自动下架，需重新填写上架说明提交审核</td><td>开放范围内的登录用户可在广场看到并使用；操作：对话测试、编辑、撤回下架、删除</td></tr>
+          <tr><td><b>已驳回</b><br><code>rejected</code></td><td>审核未通过，请根据驳回原因修改后重新提交（卡片显示「驳回原因」）</td><td>仅创建者本人可见；操作：对话测试、编辑、提交上架、删除</td></tr>
+        </table>
+      </div>
+      <ul class="steps">
+        <li><span><b>提交上架：</b>在「未提交」或「已驳回」卡片点击<b>「提交上架」</b>，在弹窗中填写上架说明、适用对象与使用场景，选择分类、开放范围并勾选公开内容承诺，点击<b>「提交审核」</b>。提交成功后提示「已提交审核，可在本页查看审批状态」，卡片变为「待审核」。</span></li>
+        <li><span><b>审核结果：</b>管理员审核后会通过或驳回；驳回时必须填写原因，原因显示在卡片上，按建议修改后可再次提交。管理员可能在审核时调整分类，或将「全校公开」缩小为「仅本学院」，不会扩大你申请的开放范围。</span></li>
+        <li><span><b>撤回与下架：</b>「待审核」时可点<b>「撤回审核」</b>撤回申请；「已上架广场」时可点<b>「撤回下架」</b>，确认后广场立即不再展示，恢复为仅自己可见。</span></li>
+        <li><span><b>编辑：</b>点击「编辑」可修改名称、简介、提示词、绑定库等并保存（提示「已保存修改」）。<b>已上架的智能体再次编辑后会自动下架为仅自己可见</b>，需要重新填写上架说明并再次审核，防止通过编辑绕过审核改动公开内容。</span></li>
+        <li><span><b>删除：</b>点击「删除」并确认后，智能体本身会被永久删除（不会删除它绑定的知识库和文件），删除后不可恢复。</span></li>
+      </ul>
+
+      <h3>提交上架审核表单</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:24%">字段</th><th style="width:12%">是否必填</th><th>说明</th></tr>
+          <tr><td><b>上架说明 *</b></td><td>必填</td><td>最多 500 字，简要说明智能体用途与申请上架理由，作为管理员审核依据</td></tr>
+          <tr><td><b>适用对象与使用场景 *</b></td><td>必填</td><td>最多 300 字，例如「面向本学院教职工，用于查询教学管理制度与办事流程」，帮助管理员判断内容是否适合公开</td></tr>
+          <tr><td><b>分类 *</b></td><td>必填</td><td>选择智能体在广场中的分类归属（下拉列出当前启用的分类），管理员审核时可调整</td></tr>
+          <tr><td><b>开放范围 *</b></td><td>必填</td><td><b>全校公开</b>：审核通过后所有登录用户都能在广场看到并使用；<b>仅本学院（学院名）</b>：审核通过后仅与创建者同学院的登录用户可见可用。账号未归属学院时，「仅本学院」选项置灰不可选；最终范围以管理员审核结果为准</td></tr>
+          <tr><td><b>公开内容承诺 *</b></td><td>必勾选</td><td>确认绑定的知识库不含敏感信息、个人隐私或不宜公开的资料，并知悉审核通过后开放范围内的登录用户可通过该智能体检索这些知识库内容</td></tr>
+        </table>
+      </div>
+      <div class="tip y"><b>上架前请确认资料可公开：</b>智能体审核通过上架后，开放范围内（全校或本学院）的登录用户都能通过它检索你绑定的知识库内容；虽然绑定入口只允许个人库 / 部门库，但上架后会按智能体开放范围放开检索。请勿绑定含个人隐私、敏感信息或不宜公开的资料；未上架的智能体仅自己可见。</div>
+
+      <h3>常见问题与排查</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:32%">现象</th><th>原因与处理</th></tr>
+          <tr><td>知识库中心右上角没有「我的智能体 / 新建智能体」</td><td>账号未开通创建轻量智能体权限（<code>agent.create</code>）；请联系信息化与数据服务中心开通，或由管理员在后台用户管理中开启</td></tr>
+          <tr><td>创建时绑定列表为空</td><td>账号下还没有可读的个人库或部门库；请先创建个人库并上传至少一份解析完成的文件，再回到创建弹窗绑定</td></tr>
+          <tr><td>提示「请至少绑定一个知识库」</td><td>勾选至少一个个人库或部门库后再保存；公开库不能用于绑定</td></tr>
+          <tr><td>对话测试回答「资料不足」或找不到内容</td><td>确认已绑定对应知识库且文件中确实包含相关内容；可在知识库详情做检索测试验证，必要时重建索引</td></tr>
+          <tr><td>提交上架被驳回</td><td>查看卡片上的「驳回原因」，按原因修改说明、分类、开放范围或绑定资料后重新提交</td></tr>
+          <tr><td>已上架后编辑，广场看不到了</td><td>已上架智能体再次编辑会自动下架；需要重新填写上架说明并提交审核，通过后会重新展示</td></tr>
+          <tr><td>达到创建数量上限</td><td>每人可创建数量默认 20 个（以管理员配置为准）；删除不再使用的智能体或联系管理员调整上限</td></tr>
+        </table>
+      </div>
+
+      <h2>轻量智能体与开发平台怎么选</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:28%">需求</th><th>推荐路线与权限</th></tr>
+          <tr><td>基于个人 / 部门资料做单轮知识库问答，答案带原文引用</td><td><b>我的智能体</b>（轻量知识库问答），需 <code>agent.create</code> 权限；创建后可直接「对话测试」，提交上架经管理员审核后进入广场</td></tr>
+          <tr><td>需要工作流、多步骤编排、调用外部工具 / API 或 MCP 数据查询</td><td><b>智能体开发平台</b>（Dify），需 <code>dev.entry</code> 权限，实行申请开通制；详见下一章「智能体开发平台」</td></tr>
+        </table>
+      </div>
+      <p>两套路线互不替代：没有开发平台权限不影响创建轻量知识库智能体；只想分享一份制度或办事资料，用「我的智能体」即可；需要复杂编排与系统集成，再申请开发平台权限。</p>
+    </div>
+
+    <!-- 开发平台与其他入口 -->
+    <div class="doc-page" id="pg-dev">
+      <h1>开发平台与其他入口</h1>
+      <p class="lead">智能体开发平台实行申请开通制；下文汇总平台当前可用的其他入口与访问建议。</p>
+
+      <h2>智能体开发平台</h2>
+      <p>面向全校师生的智能体可视化编排平台：无需编程，通过编排流程、配置提示词、挂载知识库与调试预览，创建并发布自己的 AI 应用。平台提供六项核心能力：</p>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">能力</th><th>说明</th></tr>
+          <tr><td><b>可视化编排</b></td><td>拖拽节点搭建工作流，支持条件分支、循环、并行，所见即所得</td></tr>
+          <tr><td><b>模型自由选择</b></td><td>接入平台模型池：本地部署的通用与垂类模型、外部合作模型，按需调用</td></tr>
+          <tr><td><b>知识库挂载</b></td><td>上传课件、制度文件等资料构建专属知识库，让智能体带着资料回答</td></tr>
+          <tr><td><b>调试与预览</b></td><td>实时预览对话效果，逐节点查看输入输出，调试通过再发布</td></tr>
+          <tr><td><b>上架智能体广场</b></td><td>开发完成的应用经审核后可上架广场，供全校师生使用</td></tr>
+          <tr><td><b>统一身份认证</b></td><td>学校统一身份认证单点登录，账号权限由信息化与数据服务中心统一管理</td></tr>
+        </table>
+      </div>
+      <figure class="doc-fig"><img src="guide-assets/g-dev.webp" alt="智能体开发平台页面"><figcaption>智能体开发平台页面：展示平台定位、六项核心能力与「如何开通使用」申请流程</figcaption></figure>
+
+      <h2>开通与上架流程</h2>
+      <ul class="steps">
+        <li><span><b>01 提交开通申请：</b>联系信息化与数据服务中心（dcc@wxut.edu.cn），说明所在学院 / 部门、联系人、拟开发的智能体名称与业务场景、预期服务对象。</span></li>
+        <li><span><b>02 评估与开通：</b>中心对场景进行评估（模型资源、数据边界、安全合规），一般 1–3 个工作日回复；通过后在 AI 中台开通开发平台权限（dev.entry）与工作空间，无需另行注册开发平台账号。</span></li>
+        <li><span><b>03 登录与开发：</b>权限开通后，顶部导航出现「智能体开发平台」入口；进入「智能体开发平台」页点击<b>「进入开发平台」</b>，经学校统一身份认证免密跳转 <code>aiagent.wxut.edu.cn</code>（建议使用 Chrome / Edge）。</span></li>
+        <li><span><b>04 创建应用与编排：</b>在开发平台创建应用，拖拽节点编排流程、编写提示词、选择模型、挂载知识库；需要校内数据时按平台指引接入 MCP 数据能力。</span></li>
+        <li><span><b>05 调试与预览：</b>使用实时预览与逐节点输入输出排查问题，确认回答与流程符合预期后再准备发布。</span></li>
+        <li><span><b>06 提交审核上架：</b>调试完成后提交审核；审核通过后即可上架智能体广场，供全校师生使用；上架后按平台规范持续维护内容与权限。</span></li>
+      </ul>
+      <h3>申请前准备清单</h3>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">准备项</th><th>说明</th></tr>
+          <tr><td><b>所属单位与联系人</b></td><td>学院 / 部门名称、联系人姓名与联系方式</td></tr>
+          <tr><td><b>智能体名称与场景</b></td><td>拟开发的智能体名称、解决的业务问题与典型使用流程</td></tr>
+          <tr><td><b>预期服务对象</b></td><td>面向本学院 / 本部门还是全校师生，预计使用规模</td></tr>
+          <tr><td><b>知识来源与数据边界</b></td><td>需要挂载哪些制度、课程或业务资料；是否涉及个人信息或校内业务数据</td></tr>
+          <tr><td><b>系统集成需求</b></td><td>是否需要调用模型、外部 API 或 MCP 数据服务</td></tr>
+        </table>
+      </div>
+      <div class="tip y"><b>申请开通制：</b>智能体开发平台不对全员默认开放；进入开发平台后，创建应用的详细操作（提示词、模型、知识库、MCP 数据接入、调试、发布）可查看平台页内「使用指南」。个人开发爱好者可先在知识库中心体验文档问答或使用「我的智能体」创建轻量知识库问答，有正式复杂场景再申请开发者权限。</div>
+
+      <h2>其他常用入口</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:26%">入口</th><th style="width:24%">路径 / 位置</th><th>说明</th></tr>
+          <tr><td><b>党建思政垂域大模型</b></td><td>页脚「平台服务」</td><td>党建与思政方向垂类模型入口（按页面跳转）</td></tr>
+          <tr><td><b>运行统计大屏</b></td><td>页脚「平台服务」</td><td>平台运行数据统计大屏</td></tr>
+          <tr><td><b>AI 数据工场</b></td><td><code>#/dataset</code></td><td>数据管理入口，按权限提供数据集管理、接入、清洗、标注、版本、导出等能力</td></tr>
+          <tr><td><b>AI 中台管理后台</b></td><td><code>#/admin/login</code></td><td>仅管理员或具备后台权限的账号可见，用于用户、权限、智能体、知识库等管理</td></tr>
+          <tr><td><b>意见反馈</b></td><td><code>/feedback?source=web</code></td><td>提交使用问题与改进建议（新窗口打开）</td></tr>
+        </table>
+      </div>
+
+      <h2>浏览器与访问建议</h2>
+      <ul class="steps">
+        <li><span>推荐使用最新版 <b>Chrome / Edge</b> 浏览器，并保持合理的窗口宽度；过窄的窗口下部分侧栏与表格会折叠或出现横向滚动。</span></li>
+        <li><span>学校统一身份认证登录需要连接<b>校园网或学校 VPN</b>；外网访问出现登录跳转失败时，先检查网络环境。</span></li>
+        <li><span>如页面显示异常、样式错乱或一直停留在旧版本，可先强制刷新（<span class="kbd">Ctrl</span> / <span class="kbd">⌘</span> + <span class="kbd">F5</span>）或清理本站缓存；也可用无痕窗口排除浏览器扩展影响。</span></li>
+        <li><span>页面提示无权限或接口失败时，先确认登录账号与权限；仍无法解决请联系信息化与数据服务中心 <code>dcc@wxut.edu.cn</code>，并附上问题截图与操作时间。</span></li>
+      </ul>
+
+      <h2>开发平台常见问题</h2>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th style="width:32%">问题</th><th>说明</th></tr>
+          <tr><td>顶部看不到「智能体开发平台」或进入后按钮不可用</td><td>开发平台实行申请开通制（权限点 <code>dev.entry</code>），未开通时入口不会显示；请按「开通与上架流程」联系信息中心申请</td></tr>
+          <tr><td>点击「进入开发平台」后没有跳转或要求重新登录</td><td>确认已通过统一身份认证登录，使用 Chrome / Edge 并允许新窗口跳转；如仍失败请检查网络或联系信息中心</td></tr>
+          <tr><td>没有开发平台权限，能否先做知识库问答？</td><td>可以。知识库中心「我的智能体」提供轻量知识库问答（权限 <code>agent.create</code>），与开发平台权限相互独立</td></tr>
+          <tr><td>开发完成的应用如何让全校使用？</td><td>在开发平台调试通过后提交审核，审核通过后上架智能体广场，供全校师生使用</td></tr>
+        </table>
+      </div>
+      <p>返回查看其他功能：<b><a class="jump" data-jump="kb">知识库中心</a></b>、<b><a class="jump" data-jump="models">模型服务</a></b> 或 <b><a class="jump" data-jump="faq">常见问题</a></b>。</p>
+    </div>
+
+    <!-- 常见问题 -->
+    <div class="doc-page" id="pg-faq">
+      <h1>常见问题</h1>
+      <p class="lead">按使用环节整理了常见问题与排查方法；遇到问题先看这里，仍无法解决可联系信息化与数据服务中心。</p>
+
+      <h2>登录与权限</h2>
+      <h3>为什么看不到 AI 数据洞察或某个工作台？</h3>
+      <p>AI 数据洞察仅对授权账号开放，且业务分析工作台涉及学生个人信息，需要登录并具备对应业务权限；数据范围还按账号所属学院 / 全校配置。智能体开发平台、我的智能体等入口也按权限显示。如工作需要更多权限或数据范围，请由所在部门向信息化与数据服务中心申请（<code>dcc@wxut.edu.cn</code>）。</p>
+      <h3>未登录可以做哪些操作？</h3>
+      <p>未登录时可以浏览首页、智能体广场、模型服务、知识库列表与操作指南等公开内容；进入智能体对话、查看 AI 数据洞察、使用 AI 教师工作台的智能填报、创建知识库与给回答评价等操作需要先通过统一身份认证登录。</p>
+      <h3>登录后仍提示请登录或权限不足怎么办？</h3>
+      <p>先强制刷新页面（<span class="kbd">Ctrl</span> / <span class="kbd">⌘</span> + <span class="kbd">F5</span>）或重新登录，确认统一身份认证正常、网络处于校园网或学校 VPN；如果是某个接口提示无权限，通常表示账号未被授予对应功能权限，请联系信息中心核对配置。</p>
+      <h3>学院账号能看到其他学院的数据吗？</h3>
+      <p>不能。AI 数据洞察与锡锡导员中的数据范围都随账号所属学院限制：学院账号仅可查看本学院数据，只有配置为「全校」的账号（如校领导、校资助中心等）才可查看与切换全部学院。如工作需要跨学院数据，请通过所在部门申请调整数据范围。</p>
+      <h3>如何退出或切换成学生账号？</h3>
+      <p>点击页面右上角姓名旁的「退出」即可退出登录；随后重新点击登录并完成统一身份认证即可切换账号。智慧就业智能体按学号关联学籍，教职工账号使用时需要切换为本人学生账号（如适用）。</p>
+
+      <h2>智能体广场与对话</h2>
+      <h3>为什么有些智能体卡片显示「建设中」？</h3>
+      <p>「建设中」表示该智能体尚未发布上线，卡片会排在可用智能体之后，点击会提示「该智能体建设中，敬请期待」，暂不能对话。当前学生管理、教务教学、科研管理、后勤管理等分类中有多个建设中智能体，请关注后续上线通知。</p>
+      <h3>搜索不到智能体或没有结果怎么办？</h3>
+      <p>如果提示「没有找到匹配的智能体，换个关键词试试」，可缩短关键词、改用业务词（如「请假」「就业」「考勤」）或切回「全部」分类重试；也可以直接浏览分类标签找到对应业务方向。</p>
+      <h3>对话内容太长、提示上下文接近上限怎么办？</h3>
+      <p>同一会话上下文使用约 70% 时顶部会出现浅色细条提醒，约 85% 时输入区上方会出现黄色提示条，点击其中的「新建对话」即可开启新会话；如果发送前或回答后被提示内容过长，请新建对话并把关键结论带到新会话中继续提问。左侧历史会话会继续保留，可随时回看。</p>
+      <h3>回答中的「原文引用」怎么用？</h3>
+      <p>制度类回答文末会列出「原文引用（N）」，每条包含编号、类型（原文 / 问答）、文档名与定位。正文中的方括号编号与引用条目对应，点击引用可跳转查看出处；请以制度原文和主管部门最新通知为准。若回答提示资料不足，建议换一种问法或咨询对应主管部门。</p>
+      <h3>为什么给回答点「有帮助 / 没帮助」时提示登录？</h3>
+      <p>回答质量评价需要登录账号才能记录，未登录时点击会提示「登录后可以对回答进行质量评价」。登录后再次点击即可提交，页面会显示「感谢反馈」或「已记录」。</p>
+      <h3>智慧就业智能体为什么提示未查询到学籍档案？</h3>
+      <p>智慧就业按学号关联在校学生学籍与成绩数据，需使用<b>学生账号</b>登录；教职工账号没有学生学籍档案，会收到相应提示。如学生本人账号仍提示学籍有误，请联系信息化与数据服务中心核实。</p>
+      <h3>锡锡导员的数据为什么和当天情况不完全一致？</h3>
+      <p>锡锡导员接入学校数仓数据，考勤类数据约有 1–2 天同步延迟；回答中会注明统计日期与数据来源，请以标注的统计口径为准。数据按账号权限与学院范围返回，如果查询为空，先检查账号所属学院与数据范围。</p>
+      <h3>行业资讯从哪里来？为什么不是实时新闻？</h3>
+      <p>行业资讯由采集器从公开行业渠道聚合，约每 30 分钟更新一轮；首页右侧「行业动态」可切换学院 / 全域信息流，行业指令智能体默认按学院精选近 14 天动态。资讯仅供参考，具体内容以原文链接为准。</p>
+      <h3>AI 回答能直接作为最终依据吗？</h3>
+      <p>制度与办事回答请以制度原文、原文引用和主管部门最新通知为准；洞察工作台结果为 AI 数据洞察生成的工作线索，不构成困难认定、违纪认定或其他定性结论，须人工复核并按学校流程处理；行业资讯与岗位信息来自公开渠道，仅供参考，以原文为准。</p>
+
+      <h2>AI 数据洞察</h2>
+      <h3>洞察名单可以直接用于困难认定或违纪认定吗？</h3>
+      <p>不能。精准资助、学生安全、学业预警中的档位与名单均为 AI 数据洞察生成的工作线索，不构成任何定性结论，须由授权岗位结合谈心谈话、材料复核等线下流程处理；未归也不等于违纪。</p>
+      <h3>为什么切换时间窗或筛选后数字变化较大？</h3>
+      <p>三个工作台都按所选时间窗（近 14 / 30 / 60 / 90 天，学业预警按最近完整学期）重新统计，筛选条件会同时作用于 KPI、摘要与名单；不同时间窗覆盖的消费、考勤或成绩记录不同，数字随之变化属于正常。另请确认账号数据范围是本学院还是全校。</p>
+      <h3>导出名单有哪些格式？为什么看不到导出按钮？</h3>
+      <p>导出菜单「⤓ 导出名单 ▾」提供 Excel（.xls）与 CSV（.csv），导出当前筛选结果，并会记录审计日志（操作人、时间与导出范围）。如果看不到导出按钮或点击无权限，说明账号未开通导出权限，请联系信息中心评估；导出的名单含学生个人信息，请按学校数据安全要求保管，不得外传。</p>
+      <h3>为什么「学生心理健康关怀」进不去？</h3>
+      <p>该工作台目前处于规划中，在 AI 场景分析卡片上显示「敬请期待」，暂不可进入；正式开放时间与口径以平台公告和主管部门通知为准。</p>
+
+      <h2>AI 教师工作台</h2>
+      <!-- 过渡版下线（恢复 AI 办事时解开本段注释）：AI 办事相关问答 -->
+      <!--
+      <h3>AI 办事为什么不能直接在页面提交办理？</h3>
+      <p>AI 办事的定位是查询学校制度规则、整理所需材料与匹配业务系统入口；它不直接代办或提交业务。请在回复的「办理入口」区点击「前往办理」跳转到人事系统、协同办公、一站式服务大厅等对应业务系统完成办理，具体条件与材料以主管部门最新通知为准。</p>
+      <h3>为什么没有「标记已办完」或「进入智能填报」按钮？</h3>
+      <p>这两个按钮只在咨询关联了智能填报模板时显示：「标记已办完」仅在状态尚未完成时出现；「进入智能填报」需要事项有配套模板，若提示「该事项暂未关联可填报模板」，说明该事项暂无配套表单，可按办理入口前往业务系统办理。</p>
+      <h3>我的咨询记录里「无配套表单」是什么意思？</h3>
+      <p>表示该次咨询关联的事项没有对应的智能填报模板，因此不能从记录直接进入填报，也不提供「标记已办完」。记录仍可查看制度依据、复制回复与修改反馈。</p>
+      <h3>AI 办事反馈选错了怎么改？</h3>
+      <p>提交反馈后，在结果页点击「修改反馈」可重新评价；已评价为「没帮助」时，可在反馈面板中选择「改为有帮助」或调整原因与补充说明（最多 500 字）后重新提交。反馈原因包括信息不准确、内容不完整、缺少办理入口、没解决我的问题、其他。</p>
+      -->
+      <h3>智能填报为什么必须登录？可以替别人填报吗？</h3>
+      <p>智能填报会自动带出登录身份与数仓字段，页面标明<b>仅可为本人填报</b>，因此必须通过统一身份认证登录后使用。如需替他人办理，请按学校线下或对应业务系统流程处理。</p>
+      <h3>自定义模板支持哪些格式？上传失败怎么办？</h3>
+      <p>教师工作台的「自定义模板」支持 PDF（也支持 Word / Excel），会先做 OCR 识别与大模型解析，预览确认后进入填报；不支持的类型会提示「仅支持 PDF / Word / Excel 模板文件」。如解析结果不理想，可在预览确认页点击「重新上传」。自定义模板不会加入模板列表，进度和结果在「智能填报记录」中查看。</p>
+      <h3>导出的 Word / PDF 为什么签字区是空白的？</h3>
+      <p>预置官方模板导出 Word（.docx）时只写入基本信息与本人内容，承诺与审批 / 意见与签章区保持空白，需线下手写签署；自定义模板仅支持导出 PDF（浏览器打印面板选择「存储为 PDF」），版式与预览一致。AI 生成内容请逐句核对后再导出。</p>
+      <h3>AI 填报生成中断或很久没完成怎么办？</h3>
+      <p>如果提示「AI 连接中断，锡锡仍在后台生成，稍后将自动恢复…」，后台完成后页面会自动继续；如果生成时间较长，可按提示稍后从「我的填报记录 · 继续填报」查看并恢复进度，已填数据会保存在记录中。</p>
+
+      <h2>模型服务</h2>
+      <h3>为什么点击模型卡片直接打开了体验页？</h3>
+      <p>部分模型配置了在线体验地址，点击卡片会在新窗口直接打开体验页；未配置体验地址的模型会打开模型详情弹窗，展示描述、调用前提、OpenAI 兼容请求示例与响应示例。</p>
+      <h3>模型服务可以直接申请 API Key 吗？</h3>
+      <p>各学院智能体默认使用平台当前生效模型，经统一网关代理调用，无需自行申请密钥。教师个人开发场景如需直连 API，请联系信息化与数据服务中心（<code>dcc@wxut.edu.cn</code>）申请 API Key 与调用权限；个人业务目前不直接开放。</p>
+      <h3>详情弹窗里的示例复制不了怎么办？</h3>
+      <p>点击「复制」后会提示「已复制到剪贴板」；如果浏览器未授权剪贴板导致提示「复制失败，请手动选择复制」，可手动选中代码文本复制。请求示例为 OpenAI 兼容格式，其中 <code>model</code> 参数以实际调用模型名为准。</p>
+      <h3>大模型价格雷达的数据是实时的吗？</h3>
+      <p>价格雷达展示数据统计日期、收录模型与厂商数量、最低输入 / 输出价及价格对比信息，价格随市场变化，以页面标注的数据日期为准，最终以模型厂商官方定价为准；可点击「新窗口打开」单独查看。</p>
+
+      <h2>知识库与轻量智能体</h2>
+      <h3>知识库为什么不能上传 PDF？</h3>
+      <p>知识库中心当前支持 TXT / DOCX / MD 等文本类文件，单文件不超过 10MB，暂不支持 PDF 上传；上传前可将 PDF 转为文本或 DOCX。教师智能填报中的「自定义模板」是另一条流程，支持上传 PDF / Word / Excel 模板做 OCR 解析。</p>
+      <h3>为什么只能建个人库，公开库 / 部门库点不了？</h3>
+      <p>公开库与部门库需要具备「知识库管理」权限才能创建与维护，没有该权限时弹窗会提示并可选择创建个人库。需要建设面向全校或本部门的共享知识库，请联系信息化与数据服务中心开通权限。</p>
+      <h3>上传文档后一直未解析或内容缺失怎么办？</h3>
+      <p>确认文件是 TXT / DOCX / MD 等支持的文本格式且不超过 10MB；上传后系统会自动处理入库，等待状态变为「已解析」。如仍异常，可在文件行点击「重建索引」重新处理，或删除后重新上传；也可联系信息中心排查。</p>
+      <h3>看不到「我的智能体 / 新建智能体」入口怎么办？</h3>
+      <p>创建轻量知识库智能体需要「创建智能体」（<code>agent.create</code>）权限，默认仅管理员具备。未授权时知识库中心右上角不会显示入口，直接调用接口也会被拒绝；请联系信息中心开通，或由管理员在后台用户管理中开启「创建轻量知识库智能体」。</p>
+      <h3>新建轻量智能体时绑定列表为空或提示至少绑定一个？</h3>
+      <p>绑定列表只展示你有权访问的个人库 / 部门库（不能绑定公开库）。如果列表为空，请先在知识库中心创建个人库并上传至少一份解析完成的文件；保存时至少勾选一个知识库，否则会提示「请至少绑定一个知识库，智能体将依据知识库内容回答」。</p>
+      <h3>提交上架被驳回怎么办？</h3>
+      <p>卡片会显示「驳回原因」，按原因修改上架说明、适用对象与场景、分类、开放范围或绑定资料后重新提交。管理员审核时可能调整分类，或将「全校公开」缩小为「仅本学院」，不会扩大你申请的开放范围；驳回必须填写原因。</p>
+      <h3>已上架的智能体编辑后为什么从广场消失了？</h3>
+      <p>已上架智能体再次编辑保存后会自动下架为仅自己可见，需要重新填写上架说明并提交审核，防止通过编辑绕过审核改动公开内容。审核通过后会重新在开放范围内展示。</p>
+      <h3>轻量智能体和智能体开发平台有什么区别？</h3>
+      <p>轻量智能体（我的智能体）用于基于个人库 / 部门库做知识库问答，答案带原文引用，不用写代码，权限点是 <code>agent.create</code>；开发平台（Dify）用于工作流、多步骤编排、调用外部工具 / API 或 MCP 数据查询，权限点是 <code>dev.entry</code>，实行申请开通制。两套权限相互独立、互不替代，详见 <b><a class="jump" data-jump="kb">知识库中心</a></b>。</p>
+
+      <h2>开发平台与其他</h2>
+      <h3>开发平台入口看不到或打不开怎么办？</h3>
+      <p>开发平台实行申请开通制，权限点 <code>dev.entry</code> 未开通时顶部导航不会显示入口；开通后如点击「进入开发平台」没有跳转，请确认已登录、使用 Chrome / Edge、允许新窗口跳转，并连接校园网或学校 VPN。</p>
+      <h3>申请开发平台需要准备什么？</h3>
+      <p>建议准备：所在学院 / 部门与联系人、拟开发的智能体名称与业务场景、预期服务对象、知识来源与数据边界、是否需要模型或 MCP 数据接入。发送至 <code>dcc@wxut.edu.cn</code>，中心评估后一般 1–3 个工作日回复。</p>
+      <h3>如何申请开通权限或反馈问题？</h3>
+      <p>联系信息化与数据服务中心：<code>dcc@wxut.edu.cn</code>（工作日 8:30–17:00）；也可点击页面底部或顶栏的<b>「意见反馈」</b>提交问题与建议。反馈时请附上登录账号、操作时间、页面截图与浏览器类型，便于快速定位。</p>
+
+      <div class="tip b"><b>还有其他问题？</b>联系信息化与数据服务中心：dcc@wxut.edu.cn（工作日 8:30–17:00）。本指南基于平台当前版本整理，功能迭代后以平台内实际界面为准。</div>
+    </div>
+
+  </main>
+
+  <aside class="toc">
+    <div class="t">本页目录</div>
+    <div id="toc-list"></div>
+  </aside>
+</div>
+
+<script>
+var PAGES = ['quickstart', 'account', 'plaza', 'agents', 'insight', 'teacher', 'models', 'kb', 'dev', 'faq'];
+var TITLES = {
+  quickstart: '快速开始', account: '登录与账号', plaza: '智能体广场', agents: '已发布智能体全清单',
+  insight: 'AI 数据洞察', teacher: 'AI 教师工作台', models: '模型服务', kb: '知识库中心',
+  dev: '开发平台与其他入口', faq: '常见问题'
+};
+function $(id) { return document.getElementById(id); }
+
+function openPage(key) {
+  if (PAGES.indexOf(key) < 0) key = 'quickstart';
+  PAGES.forEach(function (k) {
+    var el = $('pg-' + k);
+    if (el) el.classList.toggle('on', k === key);
+  });
+  document.querySelectorAll('.side-link').forEach(function (a) {
+    a.classList.toggle('on', a.getAttribute('data-pg') === key);
+  });
+  renderToc(key);
+  window.scrollTo(0, 0);
+  if (location.hash.replace('#', '') !== key) {
+    try { history.replaceState(null, '', '#' + key); } catch (e) { location.hash = key; }
+  }
+  document.title = (TITLES[key] || '操作指南') + ' | 锡职大 AI 中台 操作指南';
+}
+
+function renderToc(key) {
+  var page = $('pg-' + key);
+  var list = $('toc-list');
+  list.innerHTML = '';
+  if (!page) return;
+  page.querySelectorAll('h2').forEach(function (h) {
+    var a = document.createElement('a');
+    a.textContent = h.textContent;
+    a.href = 'javascript:void(0)';
+    a.onclick = function () { h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    list.appendChild(a);
+  });
+}
+
+document.querySelectorAll('.side-link').forEach(function (a) {
+  a.addEventListener('click', function () { openPage(a.getAttribute('data-pg')); });
+});
+document.querySelectorAll('[data-jump]').forEach(function (a) {
+  a.addEventListener('click', function () { openPage(a.getAttribute('data-jump')); });
+});
+window.addEventListener('hashchange', function () {
+  var h = location.hash.replace('#', '').replace(/^pg-/, '');
+  if (PAGES.indexOf(h) >= 0) openPage(h);
+});
+
+(function () {
+  var h = location.hash.replace('#', '').replace(/^pg-/, '');
+  openPage(PAGES.indexOf(h) >= 0 ? h : 'quickstart');
+})();
+</script>
+</body>
+</html>

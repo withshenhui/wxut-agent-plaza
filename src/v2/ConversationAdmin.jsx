@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Modal, Pager, useToast, Icon } from './ui.jsx';
+import { Modal, Pager, Select, useToast, Icon } from './ui.jsx';
 import { renderMd } from './V2App.jsx';
 
 // 与 V2Admin 同款接口地址策略（生产同源相对路径 / 开发 Vite 代理）
@@ -111,10 +111,7 @@ export default function ConversationAdmin({ toast: toastProp }) {
         <input className="v2-search" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') search(); }}
           placeholder="搜索标题 / 姓名 / 工号" style={{ width: 220 }} />
-        <select className="v2-select" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-          <option value="">全部智能体</option>
-          {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
+        <Select value={agentId} onChange={(v) => setAgentId(v)} options={[{ value: '', label: '全部智能体' }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
         <span style={{ fontSize: 12.5, color: 'var(--p-t3)' }}>时间</span>
         <input type="date" className="v2-select" value={from} onChange={(e) => setFrom(e.target.value)} title="起始日期（按最后更新）" />
         <span style={{ color: 'var(--p-t4)' }}>~</span>

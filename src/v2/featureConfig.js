@@ -1,6 +1,6 @@
 // 前台功能注册表（唯一事实来源：sys_config v2.features，配置覆盖本默认）
 // 零 import 纯模块：可被 `node --test` 直接加载，不引入 axios/react。
-// FEATURE_DEFAULTS 须与后端 src/main/resources/feature-defaults.json 逐字一致（R1：nav 6 项，无 xixibuddy）。
+// FEATURE_DEFAULTS 须与后端 src/main/resources/feature-defaults.json 逐字一致（无 xixibuddy）。
 export const FEATURE_DEFAULTS = {
   version: 1,
   nav: [
@@ -9,11 +9,16 @@ export const FEATURE_DEFAULTS = {
     { key: 'insight', label: 'AI 数据洞察', hidden: false },
     { key: 'dev', label: '智能体开发平台', hidden: false },
     { key: 'models', label: '模型服务', hidden: false },
-    { key: 'kb', label: '知识库中心', hidden: false }
+    { key: 'kb', label: '知识库中心', hidden: false },
+    { key: 'dataset', label: 'AI 数据工场', hidden: false },
+    { key: 'cap', label: '插件广场', hidden: false }
   ],
   features: [
     { key: 'plaza', label: '智能体广场', group: '核心', kind: 'page', route: '/', api: '/api/v1/agents',
       enabled: true, gate: 'guest', permKey: 'plaza.view', defaults: { user: true, college_admin: true, leader: true, admin: true } },
+    { key: 'cap', label: '插件广场', group: '工具', kind: 'page', route: '/cap', api: '/api/v1/cap',
+      enabled: true, gate: 'perm', permKey: 'cap.access', roles: ['admin'], grantable: true,
+      defaults: { user: false, college_admin: false, leader: false, admin: true } },
     { key: 'models', label: '模型服务', group: '工具', kind: 'page', route: '/models', api: '/api/v1/models',
       enabled: true, gate: 'guest', permKey: null },
     { key: 'chat', label: '智能体对话', group: '核心', kind: 'route', route: '/chat/:id', api: '/api/v1/chat',
@@ -23,24 +28,46 @@ export const FEATURE_DEFAULTS = {
       navHidden: true, enabled: true, gate: 'login', permKey: 'industry.view',
       defaults: { user: true, college_admin: true, leader: true, admin: true } },
     { key: 'insight', label: 'AI 数据洞察', group: '数据洞察', kind: 'channel', route: '/insight', api: '/api/v1/insight',
-      enabled: true, gate: 'perm', permKey: null,
+      enabled: true, gate: 'perm', permKey: 'insight.access',
+      defaults: { user: false, college_admin: false, leader: true, admin: true },
       children: [
-        { key: 'funding', label: '精准资助分析', enabled: true, gate: 'perm', status: 'ready', permKey: 'insight.funding', defaults: { user: true, college_admin: true, leader: true, admin: true } },
-        { key: 'safety', label: '学生安全分析', enabled: true, gate: 'perm', status: 'ready', permKey: 'insight.safety', defaults: { user: true, college_admin: true, leader: true, admin: true } },
-        { key: 'academic', label: '学业预警分析', enabled: true, gate: 'perm', status: 'ready', permKey: 'insight.academic', defaults: { user: true, college_admin: true, leader: true, admin: true } },
-        { key: 'mental', label: '心理关怀分析', enabled: true, gate: 'perm', status: 'planning', permKey: 'insight.mental', defaults: { user: true, college_admin: true, leader: true, admin: true } },
-        { key: 'employment', label: '就业分析', enabled: false, gate: 'perm', status: 'ready', permKey: 'insight.employment', defaults: { user: true, college_admin: true, leader: true, admin: true } },
-        { key: 'export', label: '名单导出', enabled: true, gate: 'perm', permKey: 'insight.export', defaults: { user: true, college_admin: true, leader: true, admin: true } }
+        { key: 'funding', label: '精准资助分析', enabled: true, gate: 'perm', status: 'ready', permKey: 'insight.funding', defaults: { user: false, college_admin: false, leader: true, admin: true } },
+        { key: 'safety', label: '学生安全分析', enabled: true, gate: 'perm', status: 'ready', permKey: 'insight.safety', defaults: { user: false, college_admin: false, leader: true, admin: true } },
+        { key: 'academic', label: '学业预警分析', enabled: true, gate: 'perm', status: 'ready', permKey: 'insight.academic', defaults: { user: false, college_admin: false, leader: true, admin: true } },
+        { key: 'mental', label: '心理关怀分析', enabled: true, gate: 'perm', status: 'planning', permKey: 'insight.mental', defaults: { user: false, college_admin: false, leader: true, admin: true } },
+        { key: 'employment', label: '就业分析', enabled: false, gate: 'perm', status: 'ready', permKey: 'insight.employment', defaults: { user: false, college_admin: false, leader: true, admin: true } },
+        { key: 'export', label: '名单导出', enabled: true, gate: 'perm', permKey: 'insight.export', defaults: { user: false, college_admin: false, leader: true, admin: true } }
       ] },
     { key: 'teacher', label: 'AI教师工作台', group: '教师', kind: 'channel', route: '/teacher', api: '/api/v1/form',
       enabled: true, gate: 'perm', permKey: 'teacher.form',
       defaults: { user: true, college_admin: true, leader: true, admin: true },
       children: [
-        { key: 'form', label: '智能填报', enabled: true, gate: 'perm', permKey: 'teacher.form', defaults: { user: true, college_admin: true, leader: true, admin: true } },
+        { key: 'form', label: '智能填报', enabled: true, gate: 'perm', permKey: 'teacher.form', status: 'ready', defaults: { user: true, college_admin: true, leader: true, admin: true } },
+        { key: 'teach', label: '教学教研', enabled: true, gate: 'guest', permKey: null, status: 'planning' },
+        { key: 'office', label: 'AI 办事大厅', enabled: true, gate: 'perm', permKey: 'teacher.form', status: 'ready', defaults: { user: true, college_admin: true, leader: true, admin: true } },
+        { key: 'research', label: '科研辅助', enabled: true, gate: 'guest', permKey: null, status: 'planning' },
+        { key: 'student', label: '学生工作', enabled: true, gate: 'guest', permKey: null, status: 'planning' },
         { key: 'industry', label: '行业动态', enabled: true, gate: 'perm', permKey: 'industry.view', status: 'ready', defaults: { user: true, college_admin: true, leader: true, admin: true } }
       ] },
     { key: 'kb', label: '知识库中心', group: '工具', kind: 'channel', route: '/kb', api: '/api/v1/kb',
-      enabled: true, gate: 'login', permKey: 'kb.use', defaults: { user: true, college_admin: true, leader: true, admin: true } },
+      enabled: true, gate: 'perm', permKey: 'kb.use', grantable: true, anyPerms: ['kb.use', 'kb.manage'],
+      defaults: { user: true, college_admin: true, leader: true, admin: true },
+      children: [
+        { key: 'manage', label: '知识库管理（共享库）', enabled: true, gate: 'perm', permKey: 'kb.manage', status: 'ready', defaults: { user: false, college_admin: false, leader: false, admin: true } }
+      ] },
+    { key: 'myagents', label: '我的智能体', group: '工具', kind: 'channel', route: '/myagents', api: '/api/v1/my-agents',
+      enabled: true, gate: 'perm', permKey: 'agent.create', grantable: true,
+      defaults: { user: true, college_admin: true, leader: true, admin: true } },
+    { key: 'dataset', label: 'AI 数据工场', group: '工具', kind: 'channel', route: '/dataset', api: '/api/v1/dataset',
+      enabled: true, gate: 'perm', permKey: 'data.view', defaults: { user: false, college_admin: true, leader: true, admin: true },
+      children: [
+        { key: 'ingest', label: '数据接入', enabled: true, gate: 'guest', permKey: null, status: 'ready' },
+        { key: 'clean', label: '清洗', enabled: true, gate: 'guest', permKey: null, status: 'ready' },
+        { key: 'annot', label: '标注', enabled: true, gate: 'guest', permKey: null, status: 'ready' },
+        { key: 'version', label: '数据集版本', enabled: true, gate: 'guest', permKey: null, status: 'ready' },
+        { key: 'export', label: '导出', enabled: true, gate: 'guest', permKey: null, status: 'ready' },
+        { key: 'manage', label: '数据录入与管理', enabled: true, gate: 'perm', permKey: 'data.manage', defaults: { user: false, college_admin: true, leader: true, admin: true } }
+      ] },
     { key: 'dev', label: '智能体开发平台', group: '工具', kind: 'channel', route: '/dev', api: '/api/v1/sso/entry',
       enabled: true, gate: 'perm', permKey: 'dev.entry',
       defaults: { user: false, college_admin: true, leader: true, admin: true } },
@@ -64,17 +91,25 @@ export const FEATURE_DEFAULTS = {
       defaults: { user: false, college_admin: false, leader: false, admin: true } },
     { key: 'admin.xixi', label: '后台·锡锡导员', group: '权限项', kind: 'perm', permKey: 'admin.xixi',
       defaults: { user: false, college_admin: false, leader: false, admin: true } },
+    { key: 'admin.quality', label: '后台·运营与质量', group: '权限项', kind: 'perm', permKey: 'admin.quality', grantable: true,
+      defaults: { user: false, college_admin: false, leader: false, admin: true } },
     { key: 'campus', label: '数智化校园', group: '内容', kind: 'page', route: '/campus', navHidden: true, enabled: true, gate: 'guest', permKey: null },
     { key: 'guide', label: '操作指南', group: '内容', kind: 'page', route: '/guide', navHidden: true, enabled: true, gate: 'guest', permKey: null },
     { key: 'about', label: '关于我们', group: '内容', kind: 'page', route: '/about', navHidden: true, enabled: true, gate: 'guest', permKey: null },
     { key: 'feedback', label: '意见反馈', group: '内容', kind: 'external', href: '/feedback?source=web', enabled: true, gate: 'guest', permKey: null },
-    { key: 'xixibuddy', label: 'XixiBuddy', group: '内容', kind: 'external', href: '/v2/harness/', navHidden: true, enabled: true, gate: 'guest', permKey: null }
+    { key: 'xixibuddy', label: 'XixiBuddy', group: '内容', kind: 'external', href: '/v2/harness/', navHidden: true, enabled: true, gate: 'guest', permKey: null },
+    { key: 'factory', label: '智造数字孪生', group: '内容', kind: 'external', href: '/v2/factory/', navHidden: true, footOnly: true, enabled: true, gate: 'guest', permKey: null },
+    { key: 'campus3d', label: '3D 校园全景', group: '内容', kind: 'external', href: '/v2/3d/', navHidden: true, footOnly: true, enabled: true, gate: 'guest', permKey: null }
   ]
 };
 
 const isPermVisible = (f, user, perms) => {
   if (!f || f.gate !== 'perm') return true;
-  if (!user) return true;                       // 游客全显
+  // 角色白名单（如插件广场 roles:['admin']）：游客与不在白名单内的角色一律隐藏
+  if (Array.isArray(f.roles) && f.roles.length && (!user || !f.roles.includes(user.role))) return false;
+  if (!user) return true;                       // 游客全显（无角色限制的 perm 项）
+  const any = (f.anyPerms || []).filter(Boolean);
+  if (any.length && any.some((k) => perms.includes(k))) return true;
   if (f.permKey) return perms.includes(f.permKey);
   return (f.children || []).some((c) => !c.permKey || perms.includes(c.permKey));
 };

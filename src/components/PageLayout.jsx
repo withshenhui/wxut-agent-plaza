@@ -23,7 +23,7 @@ function PageLayout({ children, title, onBack, isSidebarCollapsed, setIsSidebarC
                 ‹
               </button>
             )}
-            {/* title 为空时整条不占位：首页仪表盘不再重复站点名 */}
+            {/* title 为空时整条不占位：首页仪表盘不再重复系统名 */}
             {title ? <h1 className="el-header-title">{title}</h1> : null}
           </div>
           <div className="el-header-right">

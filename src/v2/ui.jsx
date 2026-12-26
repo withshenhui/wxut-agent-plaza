@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 
 /* ================= 图标库（透明纯色描边 SVG） ================= */
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -77,6 +77,8 @@ const PATHS = {
   bookmark: '<path d="M6.5 3.5h11a1 1 0 0 1 1 1V21l-6.5-4-6.5 4V4.5a1 1 0 0 1 1-1z"/>',
   monitor: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3.5"/><path d="M8 20.5h8"/>',
   toolbox: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M8 9V7a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13.5h18"/><path d="M10.5 13.5v2h3v-2"/>',
+  thumbUp: '<path d="M7 10v10H4a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z"/><path d="M7 10l4.2-6.4A1.7 1.7 0 0 1 14 4.7V9h4.4a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 17.2 19H7"/>',
+  thumbDown: '<path d="M17 14V4h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1z"/><path d="M17 14l-4.2 6.4A1.7 1.7 0 0 1 10 19.3V15H5.6a2 2 0 0 1-2-2.4l1.2-6A2 2 0 0 1 6.8 5H17"/>',
 };
 
 /* DB icon=emoji → 图标 key（键统一去变体选择符；与 V1 emojiToKey 同源，含学院专属） */
@@ -254,6 +256,44 @@ export function Pager({ page, total, size, onPage }) {
       ))}
       {pages > 8 && <button disabled>…</button>}
       <button disabled={page >= pages} onClick={() => onPage(page + 1)}>›</button>
+    </div>
+  );
+}
+
+/** 统一自定义下拉（替代系统原生 <select>）：按钮 + 浮层选项，样式全可控。
+ *  options: [{value,label}] 或 [[value,label]]；onChange(value) 直接回传选中的 value。 */
+export function Select({ value, onChange, options, placeholder = '请选择', style, disabled, className = '' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onEsc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onEsc);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onEsc); };
+  }, [open]);
+  const opts = (options || []).map((o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : o));
+  const cur = opts.find((o) => String(o.value) === String(value ?? ''));
+  return (
+    <div ref={ref} className={'v2-sel' + (disabled ? ' dis' : '') + (className ? ' ' + className : '')} style={style}>
+      <button type="button" className={'v2-sel-btn' + (open ? ' open' : '')} disabled={disabled} onClick={() => setOpen((v) => !v)}>
+        <span className="txt">{cur ? cur.label : placeholder}</span>
+        <Icon name="chevD" size={13} style={{ color: 'var(--p-t4)', flexShrink: 0, transition: 'transform .15s', transform: open ? 'rotate(180deg)' : 'none' }} />
+      </button>
+      {open && (
+        <div className="v2-sel-pop">
+          {opts.map((o) => {
+            const on = String(o.value) === String(value ?? '');
+            return (
+              <div key={String(o.value)} className={'v2-sel-opt' + (on ? ' on' : '')} onClick={() => { onChange(o.value); setOpen(false); }}>
+                <span className="lb">{o.label}</span>
+                {on && <Icon name="check" size={13} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

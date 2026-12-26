@@ -51,7 +51,7 @@ const PAGE_TITLES = {
   '/admin/users': ['用户管理', '平台账号与角色'],
   '/admin/xixi': ['锡锡导员管理', '学院数据查询智能体'],
   '/admin/llm-config': ['大模型配置', '模型服务通道与密钥'],
-  '/admin/configs': ['基础配置', '站点信息与运行参数'],
+  '/admin/configs': ['基础配置', '系统信息与运行参数'],
   '/admin/files': ['文件管理', '广场素材与静态资源'],
   '/admin/logs': ['操作日志', '后台操作审计记录'],
 };

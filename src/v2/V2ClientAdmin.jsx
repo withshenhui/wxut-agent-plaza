@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import adminRequest from '../api/request';
-import { confirmDialog } from './ui.jsx';
+import { confirmDialog, Select } from './ui.jsx';
 
 /* AI中台管理后台 · 客户端管理：XixiBuddy 多平台安装包上传/上下架/编辑/删除 */
 const PLATFORMS = [
@@ -39,6 +39,10 @@ export default function ClientAdmin({ toast }) {
   const [progress, setProgress] = useState(0);
   const [edit, setEdit] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [q, setQ] = useState('');
+  const [platF, setPlatF] = useState('');
+  const [archF, setArchF] = useState('');
+  const [stF, setStF] = useState('');
 
   const load = useCallback(() => {
     adminRequest.get('/client-builds/all').then((d) => setList(d || [])).catch((e) => { toast(e.message || '加载失败'); setList([]); });
@@ -95,18 +99,35 @@ export default function ClientAdmin({ toast }) {
     catch (e) { toast(e.message || '删除失败'); }
   };
 
+  const kw = q.trim().toLowerCase();
+  const filtered = (list || []).filter((b) => {
+    if (platF && b.platform !== platF) return false;
+    if (archF && (b.arch || '') !== archF) return false;
+    if (stF !== '' && String(b.status === 1 ? 1 : 0) !== stF) return false;
+    if (kw && !((b.displayName || '') + (b.fileName || '') + (b.version || '')).toLowerCase().includes(kw)) return false;
+    return true;
+  });
+
   return (
     <div className="v2-body">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--aink)' }}>客户端管理</div>
-          <div style={{ fontSize: 12.5, color: 'var(--p-t3)', marginTop: 3 }}>XixiBuddy 多平台安装包 · 上架后产品页自动出现对应平台下载入口</div>
+          <div style={{ fontSize: 12.5, color: 'var(--p-t3)', marginTop: 3 }}>XixiBuddy 多平台安装包 · 上架后产品页自动出现对应平台下载入口 · 共 {filtered.length} 个</div>
         </div>
         <button className="v2-btn" onClick={() => setShowUp(true)}>＋ 上传安装包</button>
       </div>
+      <div className="v2-filter-bar">
+        <input className="v2-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索展示名 / 文件名 / 版本" style={{ width: 230 }} />
+        <Select value={platF} onChange={setPlatF} options={[{ value: '', label: '全部平台' }, ...PLATFORMS.map((p) => ({ value: p.v, label: p.label }))]} />
+        <Select value={archF} onChange={setArchF} options={[{ value: '', label: '全部架构' }, ...ARCHES.filter((a) => a.v).map((a) => ({ value: a.v, label: a.v })), { value: 'auto', label: '自动 / 不区分' }]} />
+        <Select value={stF} onChange={setStF} options={[{ value: '', label: '全部状态' }, { value: '1', label: '已上架' }, { value: '0', label: '已下架' }]} />
+        {(q || platF || archF || stF) && <button className="v2-link" onClick={() => { setQ(''); setPlatF(''); setArchF(''); setStF(''); }}>清除筛选</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {filtered.length} 个</span>
+      </div>
 
-      {list === null ? <div className="v2-empty">加载中…</div> : list.length === 0 ? (
-        <div className="v2-empty">还没有安装包，点右上角「上传安装包」添加第一个客户端</div>
+      {list === null ? <div className="v2-empty">加载中…</div> : filtered.length === 0 ? (
+        <div className="v2-empty">{(q || platF || archF || stF) ? '没有匹配的安装包，试试调整筛选条件' : '还没有安装包，点右上角「上传安装包」添加第一个客户端'}</div>
       ) : (
         <div className="v2-table">
           <table>
@@ -114,7 +135,7 @@ export default function ClientAdmin({ toast }) {
               <th>展示名</th><th>平台</th><th>架构</th><th>版本</th><th>大小</th><th>状态</th><th>上传时间</th><th style={{ width: 190 }}>操作</th>
             </tr></thead>
             <tbody>
-              {list.map((b) => (
+              {filtered.map((b) => (
                 <tr key={b.id}>
                   <td style={{ color: 'var(--aink)', fontWeight: 600 }}>{b.displayName || b.fileName}</td>
                   <td><span className="v2t-tag blue">{(PLATFORMS.find((p) => p.v === b.platform) || { label: b.platform }).label}</span></td>
@@ -144,16 +165,14 @@ export default function ClientAdmin({ toast }) {
             </div>
             <div className="v2-md-body">
               <Field label="平台" req>
-                <select className="v2-fm-i" value={form.platform}
-                  onChange={(e) => setForm({ ...form, platform: e.target.value, arch: e.target.value === 'linux' ? '' : form.arch })}>
-                  {PLATFORMS.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
-                </select>
+                <Select style={{ width: '100%' }} value={form.platform}
+                  onChange={(v) => setForm({ ...form, platform: v, arch: v === 'linux' ? '' : form.arch })}
+                  options={PLATFORMS.map((p) => ({ value: p.v, label: p.label }))} />
               </Field>
               <Field label="架构">
-                <select className="v2-fm-i" value={form.arch}
-                  onChange={(e) => setForm({ ...form, arch: e.target.value })}>
-                  {ARCHES.map((a) => <option key={a.v || 'auto'} value={a.v}>{a.label}</option>)}
-                </select>
+                <Select style={{ width: '100%' }} value={form.arch}
+                  onChange={(v) => setForm({ ...form, arch: v })}
+                  options={ARCHES.map((a) => ({ value: a.v, label: a.label }))} />
               </Field>
               <Field label="版本号" req>
                 <input className="v2-fm-i" value={form.version} placeholder="例如 1.0.0"

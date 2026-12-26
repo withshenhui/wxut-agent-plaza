@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveFeatures } from './featureConfig.js';
-import { simulateGate, visibleNavKeys, chipsOf } from './simulator.js';
+import { simulateGate, visibleNavKeys, chipsOf, canUseAgent, visibleAgentsFor } from './simulator.js';
 
 const resolved = resolveFeatures(null);
 const user = { id: 1, collegeId: 3 };
@@ -54,4 +54,30 @@ test('chipsOf：全部 + 去重分类名', () => {
   assert.deepEqual(
     chipsOf([{ categoryName: '制度建设' }, { categoryName: '制度建设' }, { categoryName: '学生服务' }]),
     ['全部', '制度建设', '学生服务']);
+});
+
+test('可见性过滤：college 范围仅见本院锡锡 + 通用智能体（全校/他院隐藏）', () => {
+  const list = [
+    { id: 101, collegeId: 3 },
+    { id: 102, collegeId: 1 },
+    { id: 111, collegeId: 0 },
+    { id: 114, collegeId: 0 },
+    { id: 40, collegeId: null },
+  ];
+  assert.deepEqual(
+    visibleAgentsFor(list, { user, scope: 'college' }).map((a) => a.id),
+    [101, 40]);
+});
+
+test('可见性过滤：all 范围全部可见', () => {
+  const list = [{ id: 101, collegeId: 3 }, { id: 102, collegeId: 1 }, { id: 111, collegeId: 0 }, { id: 40, collegeId: null }];
+  assert.deepEqual(visibleAgentsFor(list, { user, scope: 'all' }).map((a) => a.id), [101, 102, 111, 40]);
+});
+
+test('可见性过滤：scope=none → 院属智能体全隐藏；游客保持原有全量', () => {
+  const list = [{ id: 101, collegeId: 3 }, { id: 40, collegeId: null }];
+  assert.deepEqual(visibleAgentsFor(list, { user, scope: 'none' }).map((a) => a.id), [40]);
+  assert.deepEqual(visibleAgentsFor(list, { user: null, scope: 'none' }).map((a) => a.id), [101, 40]);
+  assert.equal(canUseAgent({ id: 101, collegeId: 3 }, { user, scope: 'college' }), true);
+  assert.equal(canUseAgent({ id: 102, collegeId: 1 }, { user, scope: 'college' }), false);
 });

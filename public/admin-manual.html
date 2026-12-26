@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>锡职大 AI 中台 · 管理后台操作手册</title>
+<style>
+  :root {
+    --ink:#152033; --t2:#3F4E63; --t3:#718096; --line:#E4EAF2; --bg:#F6F8FB;
+    --blue:#1678FF; --blue-d:#0B5FD6; --blue-l:#EEF5FF; --ok:#1F9254; --ok-l:#EAF7EE;
+    --warn:#B45309; --warn-l:#FFF6E8; --red:#C9373D; --red-l:#FDEDED; --purple:#6E46D8; --purple-l:#F2EEFF;
+    --sidebar:288px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:#fff; line-height:1.78; font-size:14.5px; }
+  a { color:var(--blue-d); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; background:#F1F5FA; padding:1px 6px; border-radius:5px; color:#27405F; overflow-wrap:anywhere; word-break:break-word; }
+  a { overflow-wrap:anywhere; }
+  .layout { display:grid; grid-template-columns:var(--sidebar) minmax(0,1fr); min-height:100vh; }
+  aside.side { position:sticky; top:0; height:100vh; overflow:auto; background:var(--bg); border-right:1px solid var(--line); padding:20px 14px 30px; }
+  .brand { display:flex; gap:10px; align-items:center; padding:0 6px 12px; border-bottom:1px solid var(--line); margin-bottom:10px; }
+  .brand .badge { width:34px; height:34px; border-radius:9px; background:linear-gradient(140deg,#1678FF,#0B5FD6); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; flex-shrink:0; }
+  .brand .t1 { font-size:13.5px; font-weight:700; line-height:1.35; }
+  .brand .t2 { font-size:10.5px; color:var(--t3); letter-spacing:.03em; }
+  .side .grp { font-size:10.5px; color:var(--t3); letter-spacing:.1em; text-transform:uppercase; padding:11px 8px 3px; font-weight:600; }
+  .side a { display:block; padding:4px 10px; border-radius:6px; color:var(--t2); font-size:12.6px; line-height:1.5; margin:1px 0; }
+  .side a:hover { background:#EAF1FA; color:var(--ink); text-decoration:none; }
+  .side a.sm { padding-left:20px; font-size:12.2px; color:#52657E; }
+  .side .meta { margin:14px 8px 0; padding-top:12px; border-top:1px solid var(--line); font-size:11px; color:var(--t3); line-height:1.7; }
+
+  main { padding:38px 44px 90px; max-width:1060px; width:100%; min-width:0; }
+  .doc-head { padding-bottom:22px; border-bottom:1px solid var(--line); margin-bottom:24px; }
+  .kicker { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:20px; background:var(--blue-l); color:var(--blue-d); font-size:11.5px; font-weight:600; margin-bottom:10px; }
+  h1 { font-size:27px; line-height:1.35; letter-spacing:-.01em; }
+  .lead { color:var(--t2); font-size:14px; margin-top:8px; max-width:840px; }
+  .meta-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
+  .meta-grid .m { border:1px solid var(--line); border-radius:10px; padding:9px 12px; background:#FBFCFE; min-width:0; }
+  .meta-grid .k { font-size:10.5px; color:var(--t3); letter-spacing:.04em; }
+  .meta-grid .v { font-size:12.6px; font-weight:600; color:var(--ink); margin-top:1px; line-height:1.45; overflow-wrap:anywhere; word-break:break-word; }
+
+  h2 { font-size:20px; margin:40px 0 6px; padding-top:8px; letter-spacing:-.01em; scroll-margin-top:18px; }
+  h2 .no { display:inline-block; min-width:30px; color:var(--blue); font-family:ui-monospace,Menlo,monospace; font-size:15px; margin-right:6px; }
+  h2 .perm { font-size:11.5px; font-weight:600; color:var(--t3); font-family:ui-monospace,Menlo,monospace; margin-left:8px; vertical-align:2px; background:#F2F5F9; padding:2px 8px; border-radius:6px; }
+  .sec-lead { color:var(--t2); font-size:13.2px; margin:2px 0 12px; }
+  h3 { font-size:15px; margin:24px 0 8px; color:#1F3150; scroll-margin-top:18px; }
+  h4 { font-size:13.5px; margin:16px 0 6px; color:#2C3F5A; }
+  p { margin:8px 0; color:var(--t2); }
+  ul, ol { margin:7px 0 11px 22px; color:var(--t2); }
+  li { margin:4px 0; }
+  strong { color:var(--ink); }
+
+  .callout { border:1px solid var(--line); border-left:4px solid var(--blue); border-radius:8px; background:#FBFCFE; padding:11px 14px; margin:13px 0; font-size:13px; color:var(--t2); }
+  .callout.warn { border-left-color:#E6A23C; background:#FFFBF3; }
+  .callout.ok { border-left-color:#2DA44E; background:#F5FBF6; }
+  .callout.red { border-left-color:#D9534F; background:#FFF7F7; }
+  .callout b { color:var(--ink); }
+  .callout .t { display:block; font-weight:700; color:var(--ink); margin-bottom:2px; }
+
+  .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; margin:11px 0 16px; }
+  table { border-collapse:collapse; width:100%; font-size:12.6px; line-height:1.6; }
+  th { background:#F5F8FC; color:#41536C; text-align:left; font-weight:600; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:8px 10px; border-bottom:1px solid #EEF3F8; vertical-align:top; color:var(--t2); }
+  tr:last-child td { border-bottom:none; }
+  tbody tr:hover td { background:#FAFCFF; }
+  .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+
+  .steps { counter-reset:st; list-style:none; margin:9px 0 13px; padding:0; }
+  .steps li { position:relative; padding:0 0 10px 32px; margin:0; color:var(--t2); font-size:13.4px; }
+  .steps li::before { counter-increment:st; content:counter(st); position:absolute; left:0; top:2px; width:21px; height:21px; border-radius:50%; background:var(--blue); color:#fff; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .steps li:not(:last-child)::after { content:""; position:absolute; left:10px; top:26px; bottom:2px; width:1px; background:var(--line); }
+
+  figure { margin:14px 0 18px; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#F8FAFD; }
+  figure img { display:block; width:100%; height:auto; }
+  figcaption { padding:8px 12px; font-size:11.8px; color:var(--t3); border-top:1px solid var(--line); background:#FBFCFE; line-height:1.6; }
+  .fig-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:14px 0 16px; }
+  .fig-row figure { margin:0; }
+
+  .chip { display:inline-block; padding:1px 8px; border-radius:20px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .chip.blue { background:var(--blue-l); color:var(--blue-d); }
+  .chip.green { background:var(--ok-l); color:var(--ok); }
+  .chip.gray { background:#F2F5F9; color:var(--t2); }
+  .chip.warn { background:var(--warn-l); color:var(--warn); }
+  .chip.red { background:var(--red-l); color:var(--red); }
+  .chip.purple { background:var(--purple-l); color:var(--purple); }
+
+  .toc-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0 8px; }
+  .toc-card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#FBFCFE; font-size:12.5px; }
+  .toc-card b { display:block; color:var(--ink); font-size:13px; margin-bottom:2px; }
+  .toc-card span { color:var(--t3); line-height:1.6; }
+
+  .steps-tight li { padding-bottom:7px; }
+  .fill-line { display:flex; align-items:center; gap:8px; color:var(--t3); font-size:12px; margin:16px 0; }
+  .fill-line::before, .fill-line::after { content:""; height:1px; background:var(--line); flex:1; }
+  footer.doc-foot { margin-top:42px; padding-top:16px; border-top:1px solid var(--line); color:var(--t3); font-size:11.8px; line-height:1.8; }
+
+  @media (max-width:1024px) {
+    .layout { grid-template-columns:1fr; }
+    aside.side { position:static; height:auto; border-right:none; border-bottom:1px solid var(--line); }
+    main { padding:26px 20px 70px; }
+    .meta-grid { grid-template-columns:1fr 1fr; }
+    .toc-cards, .fig-row { grid-template-columns:1fr; }
+  }
+  @media print {
+    aside.side { display:none; }
+    .layout { display:block; }
+    main { padding:0; max-width:none; }
+    figure, .table-wrap, .callout { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="brand">
+      <div class="badge">锡</div>
+      <div><div class="t1">锡职大 AI 中台<br />管理后台操作手册</div><div class="t2">ADMIN CONSOLE · V2</div></div>
+    </div>
+    <div class="grp">开始</div>
+    <a href="#s0">0. 阅读说明</a>
+    <a href="#s1">1. 后台登录与布局</a>
+    <div class="grp">概览</div>
+    <a href="#dashboard">仪表盘</a>
+    <div class="grp">智能体</div>
+    <a href="#agents">智能体管理</a>
+    <a href="#categories">分类管理</a>
+    <a href="#recycle">回收站</a>
+    <div class="grp">模型服务</div>
+    <a href="#models">模型管理</a>
+    <a href="#llmprice">价格雷达</a>
+    <a href="#llm">大模型配置</a>
+    <div class="grp">算力服务器</div>
+    <a href="#gpu">一体机</a>
+    <a href="#gpumodels">模型</a>
+    <a href="#gpusage">用量</a>
+    <a href="#gpulogs">调用概览</a>
+    <div class="grp">用户与权限</div>
+    <a href="#users">用户管理</a>
+    <a href="#roles">角色权限</a>
+    <a href="#features">前台功能管理</a>
+    <div class="grp">内容运营</div>
+    <a href="#kbadmin">知识库管理</a>
+    <a href="#xixi">锡锡导员管理</a>
+    <a href="#quality">运营与质量</a>
+    <a href="#feedback">意见反馈</a>
+    <a href="#clients">客户端管理</a>
+    <a href="#simulator">企微仿真</a>
+    <a href="#sensitive">敏感词</a>
+    <div class="grp">系统设置</div>
+    <a href="#basic">基础配置</a>
+    <a href="#backup">配置备份</a>
+    <a href="#files">文件管理</a>
+    <a href="#logs">操作日志</a>
+    <a href="#loginlogs">登录日志</a>
+    <a href="#health">服务健康</a>
+    <a href="#jobs">数据抓取</a>
+    <a href="#usage">用量统计</a>
+    <a href="#conversations">对话管理</a>
+    <div class="grp">附录</div>
+    <a href="#faq">常见问题与注意事项</a>
+    <div class="meta">
+      版本：v1.0<br />
+      日期：2026-12-25<br />
+      后台入口：<a href="https://aicenter.wxut.edu.cn/v2/#/admin/login" target="_blank" rel="noopener">/v2/#/admin/login</a>
+    </div>
+  </aside>
+
+  <main>
+    <div class="doc-head">
+      <div class="kicker">管理后台 · 操作手册</div>
+      <h1>锡职大 AI 中台（V2）管理后台操作手册</h1>
+      <p class="lead">本手册面向平台管理员与具备后台权限的运营人员，按后台左侧菜单 30 个页面逐项说明功能位置、操作步骤与注意事项。所有操作请在 Chrome / Edge 最新版、窗口宽度 ≥ 1280 下进行。</p>
+      <div class="meta-grid">
+        <div class="m"><div class="k">后台地址</div><div class="v">aicenter.wxut.edu.cn/v2/#/admin/login</div></div>
+        <div class="m"><div class="k">菜单分组</div><div class="v">7 组 · 30 个页面</div></div>
+        <div class="m"><div class="k">权限体系</div><div class="v">super admin / admin.* / kb.manage</div></div>
+        <div class="m"><div class="k">文档版本</div><div class="v">v1.0 · 2026-12-25</div></div>
+      </div>
+    </div>
+
+    <!-- 0 -->
+    <h2 id="s0"><span class="no">00</span>阅读说明</h2>
+    <p>管理后台按职责分为 7 个菜单分组。管理员账号（<code>role=admin</code>）可见全部菜单；只被授予部分 <code>admin.*</code> 或 <code>kb.manage</code> 的账号只看到对应菜单，直接访问未授权地址时系统会自动跳到第一个有权限的页面。</p>
+    <div class="toc-cards">
+      <div class="toc-card"><b>概览 · 仪表盘</b><span>平台整体运营数据、访问排行、分类分布与健康度。</span></div>
+      <div class="toc-card"><b>智能体</b><span>智能体上架、编辑、审核、分类与回收站恢复。</span></div>
+      <div class="toc-card"><b>模型服务</b><span>模型广场维护、价格雷达、大模型供应商与知识库模型配置。</span></div>
+      <div class="toc-card"><b>算力服务器</b><span>校园一体机资源、模型、用量与调用概览（只读）。</span></div>
+      <div class="toc-card"><b>用户与权限</b><span>账号、角色矩阵、前台功能开关与范围、企微仿真。</span></div>
+      <div class="toc-card"><b>内容运营</b><span>知识库审核、锡锡导员、运营质量、反馈、客户端与敏感词。</span></div>
+      <div class="toc-card"><b>系统设置</b><span>基础配置、备份、文件、日志、健康、抓取、用量与对话。</span></div>
+      <div class="toc-card"><b>通用提醒</b><span>带 <span class="chip warn">需保存</span> 的配置页，改完必须点页面底部「保存」类按钮才会写入平台；多数改动需刷新前台生效。</span></div>
+    </div>
+    <div class="callout"><span class="t">关于截图</span>本手册所有截图均取自线上当前版本的管理后台；截图中的数据为截取当时的实时状态，实际内容以线上页面为准。</div>
+
+    <!-- 1 -->
+    <h2 id="s1"><span class="no">01</span>后台登录与布局</h2>
+    <h3>1.1 登录后台</h3>
+    <ol class="steps">
+      <li>打开浏览器，访问后台登录地址：<a href="https://aicenter.wxut.edu.cn/v2/#/admin/login" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/#/admin/login</a>。</li>
+      <li>登录支持两种方式：<b>账号密码登录</b>——输入管理员账号（用户名或工号）与密码，点击「登录」；<b>统一身份认证登录（推荐）</b>——直接点击「统一身份认证登录」，跳转学校统一身份认证（CAS）通过后会自动返回后台。日常使用直接通过 CAS 登录即可，无需另外输入后台密码。</li>
+      <li>登录成功后进入后台「仪表盘」，左侧为菜单树，顶部为当前登录人与退出入口。</li>
+      <li>如果登录成功但看不到某个菜单，说明账号未被授予对应权限，请联系平台超级管理员在「用户与权限 → 用户管理 / 角色权限」中调整。</li>
+    </ol>
+    <figure>
+      <img src="admin-manual-assets/01-login.png" alt="管理后台登录页" />
+      <figcaption>图 1　管理后台登录页（支持账号密码与统一身份认证两种方式）</figcaption>
+    </figure>
+    <h3>1.2 后台页面布局</h3>
+    <ul>
+      <li><b>左侧菜单：</b>7 个分组（概览 / 智能体 / 模型服务 / 算力服务器 / 用户与权限 / 内容运营 / 系统设置），点击菜单项即切换页面；地址栏会同步为 <code>#/admin/菜单key</code>。</li>
+      <li><b>顶部栏：</b>显示当前页面标题、当前用户与返回前台 / 退出登录入口。</li>
+      <li><b>内容区：</b>上方通常为筛选与统计，主体为表格 / 卡片，右上角或表格上方为「新增 / 刷新 / 导出」等操作按钮。</li>
+      <li><b>弹窗表单：</b>点击新增 / 编辑 / 详情后弹出，填写完成点弹窗右下角「保存 / 确定」，取消点「取消」或右上角关闭。</li>
+    </ul>
+    <h3>1.3 后台菜单总览</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>分组</th><th>菜单页面</th><th>路由</th><th>所需权限</th></tr></thead>
+        <tbody>
+          <tr><td>概览</td><td>仪表盘</td><td class="mono">#/admin/dashboard</td><td class="mono">admin.dashboard</td></tr>
+          <tr><td rowspan="3">智能体</td><td>智能体管理</td><td class="mono">#/admin/agents</td><td class="mono">admin.agent</td></tr>
+          <tr><td>分类管理</td><td class="mono">#/admin/categories</td><td class="mono">admin.agent</td></tr>
+          <tr><td>回收站</td><td class="mono">#/admin/recycle</td><td class="mono">admin.agent</td></tr>
+          <tr><td rowspan="3">模型服务</td><td>模型管理</td><td class="mono">#/admin/models</td><td class="mono">admin.model</td></tr>
+          <tr><td>价格雷达</td><td class="mono">#/admin/llmprice</td><td class="mono">admin.model</td></tr>
+          <tr><td>大模型配置</td><td class="mono">#/admin/llm</td><td class="mono">admin.config</td></tr>
+          <tr><td rowspan="4">算力服务器</td><td>一体机</td><td class="mono">#/admin/gpu</td><td class="mono">admin.config</td></tr>
+          <tr><td>模型</td><td class="mono">#/admin/gpumodels</td><td class="mono">admin.config</td></tr>
+          <tr><td>用量</td><td class="mono">#/admin/gpusage</td><td class="mono">admin.config</td></tr>
+          <tr><td>调用概览</td><td class="mono">#/admin/gpulogs</td><td class="mono">admin.config</td></tr>
+          <tr><td rowspan="3">用户与权限</td><td>用户管理</td><td class="mono">#/admin/users</td><td class="mono">admin.user</td></tr>
+          <tr><td>角色权限</td><td class="mono">#/admin/roles</td><td class="mono">admin.user</td></tr>
+          <tr><td>前台功能管理</td><td class="mono">#/admin/features</td><td class="mono">admin.user</td></tr>
+          <tr><td rowspan="7">内容运营</td><td>知识库管理</td><td class="mono">#/admin/kbadmin</td><td class="mono">kb.manage</td></tr>
+          <tr><td>锡锡导员管理</td><td class="mono">#/admin/xixi</td><td class="mono">admin.xixi</td></tr>
+          <tr><td>运营与质量</td><td class="mono">#/admin/quality</td><td class="mono">admin.quality</td></tr>
+          <tr><td>意见反馈</td><td class="mono">#/admin/feedback</td><td class="mono">admin.dashboard</td></tr>
+          <tr><td>客户端管理</td><td class="mono">#/admin/clients</td><td class="mono">admin.file</td></tr>
+          <tr><td>企微仿真</td><td class="mono">#/admin/simulator</td><td class="mono">admin.user</td></tr>
+          <tr><td>敏感词</td><td class="mono">#/admin/sensitive</td><td class="mono">admin.config</td></tr>
+          <tr><td rowspan="9">系统设置</td><td>基础配置</td><td class="mono">#/admin/basic</td><td class="mono">admin.config</td></tr>
+          <tr><td>配置备份</td><td class="mono">#/admin/backup</td><td class="mono">admin.config</td></tr>
+          <tr><td>文件管理</td><td class="mono">#/admin/files</td><td class="mono">admin.file</td></tr>
+          <tr><td>操作日志</td><td class="mono">#/admin/logs</td><td class="mono">admin.log</td></tr>
+          <tr><td>登录日志</td><td class="mono">#/admin/loginlogs</td><td class="mono">admin.log</td></tr>
+          <tr><td>服务健康</td><td class="mono">#/admin/health</td><td class="mono">admin.config</td></tr>
+          <tr><td>数据抓取</td><td class="mono">#/admin/jobs</td><td class="mono">admin.config</td></tr>
+          <tr><td>用量统计</td><td class="mono">#/admin/usage</td><td class="mono">admin.dashboard</td></tr>
+          <tr><td>对话管理</td><td class="mono">#/admin/conversations</td><td class="mono">admin.log</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- dashboard -->
+    <h2 id="dashboard"><span class="no">02</span>仪表盘<span class="perm">admin.dashboard</span></h2>
+    <p class="sec-lead">登录后台后的默认首页，用于快速了解平台整体运行情况。所有数据为只读展示。</p>
+    <figure>
+      <img src="admin-manual-assets/02-dashboard.png" alt="管理后台仪表盘" />
+      <figcaption>图 2　仪表盘：顶部 KPI 与下方运营图表</figcaption>
+    </figure>
+    <h3>页面内容</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>区域</th><th>内容</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>顶部 KPI 卡</td><td>智能体数、累计访问、模型数、MCP 工具数、RAG 知识库数、平台账号数</td><td>反映平台总体规模</td></tr>
+          <tr><td>访问量排行</td><td>访问量 TOP 8 智能体</td><td>定位热门智能体</td></tr>
+          <tr><td>分类分布</td><td>智能体分类环形图</td><td>查看分类建设均衡度</td></tr>
+          <tr><td>模型供应商构成</td><td>各供应商模型数量占比</td><td>了解模型来源结构</td></tr>
+          <tr><td>分类数量 × 访问量</td><td>各分类下智能体数量与累计访问对比</td><td>判断分类使用活跃度</td></tr>
+          <tr><td>运营健康度</td><td>已上架 / 建设中 / 已下架数量</td><td>关注建设中与下架占比</td></tr>
+          <tr><td>数据洞察使用排名</td><td>洞察功能使用情况排行</td><td>了解校领导洞察使用面</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>操作步骤</h3>
+    <ol class="steps">
+      <li>登录后台后系统自动进入仪表盘；在其他后台页面时点击左侧「概览 → 仪表盘」。</li>
+      <li>先查看顶部 6 张 KPI 卡，了解智能体、模型、知识库与账号规模。</li>
+      <li>向下滚动查看访问量 TOP 8、分类分布、模型供应商构成、分类数量 × 访问量等图表。</li>
+      <li>点击页面右上角「刷新数据」重新拉取最新统计；若出现「数据加载失败 · 重试」，点击重试或稍后刷新。</li>
+    </ol>
+    <div class="callout"><span class="t">提示</span>仪表盘统计数据有缓存刷新周期，刚完成的新增或访问不会立即全部反映；如需核对明细请前往对应的智能体管理、用户管理等页面。</div>
+
+    <!-- agents -->
+    <h2 id="agents"><span class="no">03</span>智能体管理<span class="perm">admin.agent</span></h2>
+    <p class="sec-lead">维护前台智能体广场中的所有智能体，包括新增、编辑、上下架、审核用户提交的智能体以及推荐 / 建设中标记。</p>
+    <figure>
+      <img src="admin-manual-assets/03-agents.png" alt="智能体管理" />
+      <figcaption>图 3　智能体管理列表与筛选栏</figcaption>
+    </figure>
+    <h3>3.1 筛选与查看</h3>
+    <ol class="steps">
+      <li>点击左侧「智能体 → 智能体管理」，进入列表页。</li>
+      <li>在顶部筛选栏按「搜索（名称/描述）」「分类」「状态」「推荐」「发布状态」组合筛选，列表即时刷新。</li>
+      <li>列表展示：图标、名称、分类、创建者、绑定知识库、发布状态、描述、访问量、推荐开关、建设中开关、启用状态与操作按钮。</li>
+      <li>调整筛选条件后想还原，点击「清除筛选」。</li>
+    </ol>
+    <h3>3.2 新增智能体</h3>
+    <ol class="steps">
+      <li>点击列表上方的「＋ 新增智能体」，打开新增弹窗。</li>
+      <li>选择「类型」：<b>external</b>（外部链接型，填写外部链接）或 <b>native-rag</b>（原生知识库问答型，选择绑定的公开已审核知识库）。</li>
+      <li>填写必填项「名称」，按需填写描述、标签、图标、分类、外部链接、推荐问题（多个问题用 <code>|</code> 分隔）。</li>
+      <li>按需打开「推荐」「建设中」开关，设置排序值（默认 100，数值越小越靠前），保持「启用」为打开状态。</li>
+      <li>点击弹窗保存按钮提交，返回列表即可看到新智能体；前台刷新后生效。</li>
+    </ol>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>字段</th><th>是否必填</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>类型</td><td>是</td><td><code>external</code> 外部链接；<code>native-rag</code> 绑定知识库</td></tr>
+          <tr><td>绑定知识库</td><td>native-rag 必填</td><td>仅可选择「公开且已审核」的知识库</td></tr>
+          <tr><td>名称</td><td>是</td><td>智能体展示名称</td></tr>
+          <tr><td>描述 / 标签</td><td>否</td><td>用于广场卡片展示与搜索</td></tr>
+          <tr><td>图标 / 分类</td><td>否</td><td>选择已有分类，便于分类筛选</td></tr>
+          <tr><td>外部链接</td><td>external 必填</td><td>点击进入后跳转的地址</td></tr>
+          <tr><td>推荐问题</td><td>否</td><td>多个问题使用竖线 <code>|</code> 分隔</td></tr>
+          <tr><td>推荐 / 建设中 / 启用</td><td>否</td><td>控制广场排序权重、建设中标识与是否展示</td></tr>
+          <tr><td>排序</td><td>否</td><td>默认 100，数值越小越靠前</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>3.3 编辑与快速开关</h3>
+    <ol class="steps">
+      <li>在列表中找到目标智能体，点击该行「编辑」打开弹窗，修改字段后保存。</li>
+      <li>直接点击行内「推荐」「建设中」「启用」开关可快速切换状态，无需进入弹窗。</li>
+      <li>需要临时下线时，优先使用「停用」开关，而不是删除；停用后前台不展示，数据保留。</li>
+    </ol>
+    <h3>3.4 审核用户自建的智能体</h3>
+    <ol class="steps">
+      <li>在「发布状态」中筛选待审核 / 待处理的行（用户自建提交的智能体）。</li>
+      <li>点击该行「通过」或「驳回」，打开审核弹窗。</li>
+      <li>通过时选择审批开放范围（全校公开 / 仅本学院）、确认分类；驳回时填写驳回原因（必填）。</li>
+      <li>提交后智能体按审批结果更新发布状态；前台刷新可见结果。</li>
+    </ol>
+    <div class="callout warn"><span class="t">注意</span>页面底部提示：临时下线优先用「停用」而非「删除」。删除后的智能体进入回收站，彻底删除不可恢复。</div>
+
+    <!-- categories -->
+    <h2 id="categories"><span class="no">04</span>分类管理<span class="perm">admin.agent</span></h2>
+    <p class="sec-lead">维护智能体广场中的分类，用于前台筛选与首页分区展示。</p>
+    <figure>
+      <img src="admin-manual-assets/04-categories.png" alt="分类管理" />
+      <figcaption>图 4　分类管理</figcaption>
+    </figure>
+    <ol class="steps">
+      <li>点击左侧「智能体 → 分类管理」进入列表。</li>
+      <li>点击「新增分类」，填写分类名称（必填）、分类 Key（必填，使用英文唯一标识）、描述、排序与启用开关，保存。</li>
+      <li>在列表点击已有分类的「编辑」可修改名称、描述、排序等；直接点击启用开关可切换是否在前台展示。</li>
+      <li>如需删除分类，点击「删除」并在确认弹窗中确认；已有智能体引用的分类请先迁移，避免前台分类为空。</li>
+    </ol>
+    <div class="callout"><span class="t">说明</span>分类 Key 用于程序与筛选参数，创建后不建议随意修改；排序数值越小越靠前。</div>
+
+    <!-- recycle -->
+    <h2 id="recycle"><span class="no">05</span>回收站<span class="perm">admin.agent</span></h2>
+    <p class="sec-lead">展示已删除（状态非启用）的智能体，可恢复或彻底删除。</p>
+    <ol class="steps">
+      <li>点击左侧「智能体 → 回收站」，列表显示已删除的智能体。</li>
+      <li>确认需要恢复时，点击目标行的「恢复」，该智能体回到智能体列表并重新可用（视启用状态而定）。</li>
+      <li>确认不再需要时，点击「彻底删除」，在确认弹窗中点击确认（提示「确认彻底删除…不可恢复」）。</li>
+    </ol>
+    <div class="callout red"><span class="t">高风险操作</span>彻底删除不可恢复，相关对话或引用可能失效。执行前请确认已备份或已与业务方核对。</div>
+
+    <!-- models -->
+    <h2 id="models"><span class="no">06</span>模型管理<span class="perm">admin.model</span></h2>
+    <p class="sec-lead">维护「模型服务」页面展示的模型广场信息（模型介绍、标签、体验地址等），不负责实际调用配置。</p>
+    <figure>
+      <img src="admin-manual-assets/05-models.png" alt="模型管理" />
+      <figcaption>图 5　模型管理列表</figcaption>
+    </figure>
+    <h3>6.1 新增与编辑模型</h3>
+    <ol class="steps">
+      <li>点击左侧「模型服务 → 模型管理」，点击「新增模型」（或列表中「编辑」）。</li>
+      <li>填写模型名称（必填）、供应商（必填），选择类型，填写描述、标签、体验地址；选择图标（内置 DeepSeek / 通义千问 / 智谱 / 锡锡，或自定义图片 URL）。</li>
+      <li>选择分类：<code>general</code>（通用）或 <code>vertical</code>（垂域），按需打开「建设中」开关。</li>
+      <li>保存后回到列表，可继续调整或删除；前台「模型服务」刷新后展示更新后的内容。</li>
+    </ol>
+    <div class="callout warn"><span class="t">重要区分</span>页面底部提示：实际调用配置在「系统设置 → 大模型配置」。模型管理只维护展示信息，不改变平台实际使用的大模型。</div>
+
+    <!-- llmprice -->
+    <h2 id="llmprice"><span class="no">07</span>价格雷达<span class="perm">admin.model</span></h2>
+    <p class="sec-lead">维护大模型价格信息并生成每日价格快照，用于价格对比与趋势展示。</p>
+    <ol class="steps">
+      <li>点击左侧「模型服务 → 价格雷达」进入页面，可在顶部搜索框按模型名称 / 厂商搜索。</li>
+      <li>点击目标模型的「编辑」打开弹窗，维护：模型名称、厂商、上下文长度、输入价、输出价、缓存命中价、适用场景、擅长说明、价格备注。</li>
+      <li>价格单位为「元 / 百万 tokens」，请填写非负数字；输入非法时页面会提示输入 / 输出价格格式错误。</li>
+      <li>保存后，如需立即生成当日快照，点击「生成今日快照」（同一天重复点击幂等，不会重复写入）。系统每日 02:10 自动生成快照。</li>
+    </ol>
+    <div class="callout"><span class="t">说明</span>价格雷达不提供新增与删除模型条目；新增模型请前往模型管理或按现有模型编辑价格。</div>
+
+    <!-- llm -->
+    <h2 id="llm"><span class="no">08</span>大模型配置<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">配置平台实际调用的大模型供应商、密钥与知识库检索 / 解析模型，是影响全平台对话效果的关键页面。</p>
+    <figure>
+      <img src="admin-manual-assets/09-llm.png" alt="大模型配置" />
+      <figcaption>图 6　大模型配置：左侧供应商列表，右侧配置表单</figcaption>
+    </figure>
+    <h3>8.1 维护大模型供应商</h3>
+    <ol class="steps">
+      <li>点击左侧「模型服务 → 大模型配置」，左侧为供应商列表，点击选择要修改的供应商。</li>
+      <li>在右侧填写「供应商名称」「API 地址」「API 密钥」「默认模型」，点击「保存配置」。</li>
+      <li>要切换平台当前使用的大模型，选中供应商后点击「设为当前使用」；如未填 API Key 会提示「请先填写该供应商的 API Key」。</li>
+      <li>需要接入新的供应商时，点击左侧「＋ 添加自定义供应商」，按同样字段填写并保存。</li>
+      <li>不再使用的自定义供应商，可点击「删除」并在确认弹窗确认。</li>
+    </ol>
+    <h3>8.2 知识库检索模型与文档解析服务</h3>
+    <ol class="steps">
+      <li>在页面下方「知识库检索模型（校园一体机）」卡片中维护：嵌入服务地址（<code>kb.embed_base_url</code>）、嵌入模型（<code>kb.embed_model</code>）、重排服务地址（<code>kb.rerank_base_url</code>）、重排模型（<code>kb.rerank_model</code>），修改后保存。</li>
+      <li><b>注意：</b>更换嵌入模型后，已有知识库索引需要按页面警示重建，否则检索结果可能异常。</li>
+      <li>在「文档解析服务」卡片中填写 <code>pdf.parse_url</code>，页面会显示实时「在线 / 离线」标签，用于确认 PDF 解析服务连通性。</li>
+    </ol>
+    <div class="callout red"><span class="t">高风险操作</span>更换大模型供应商会直接影响全平台的对话效果，请先在测试链路验证，避免在业务高峰期切换；API 密钥属于敏感信息，请勿截图外传。</div>
+
+    <!-- gpu -->
+    <h2 id="gpu"><span class="no">09</span>算力服务器 · 一体机 / 模型 / 用量 / 调用概览<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">「算力服务器」分组下 4 个页面均为只读监控视图，用于查看校园一体机的硬件、模型、用量与调用情况，不提供修改入口。</p>
+    <h3>9.1 一体机</h3>
+    <ol class="steps">
+      <li>点击左侧「算力服务器 → 一体机」，查看顶部 4 个 KPI 卡（整机运行概况）。</li>
+      <li>向下查看模型列表、GPU 硬件卡、近 24 小时趋势与进程占用。</li>
+      <li>需要最新数据时点击页面「刷新」。</li>
+    </ol>
+    <h3 id="gpumodels">9.2 模型</h3>
+    <ol class="steps">
+      <li>点击左侧「算力服务器 → 模型」，查看一体机上部署的模型清单与状态。</li>
+      <li>点击「刷新」获取最新状态；该页只读，如需启停模型请由运维在一体机上处理。</li>
+    </ol>
+    <h3 id="gpusage">9.3 用量</h3>
+    <ol class="steps">
+      <li>点击左侧「算力服务器 → 用量」，选择查询时间区间后点击查询。</li>
+      <li>页面按快照差分展示区间内算力用量统计；点击「刷新」可重新拉取。</li>
+    </ol>
+    <h3 id="gpulogs">9.4 调用概览</h3>
+    <ol class="steps">
+      <li>点击左侧「算力服务器 → 调用概览」，查看聚合后的调用指标。</li>
+      <li>需要更新时点击「刷新」；该页同样为只读视图。</li>
+    </ol>
+
+    <!-- users -->
+    <h2 id="users"><span class="no">10</span>用户管理<span class="perm">admin.user</span></h2>
+    <p class="sec-lead">管理平台账号的角色、学院归属、状态与个人权限，是权限配置的核心入口。</p>
+    <figure>
+      <img src="admin-manual-assets/06-users.png" alt="用户管理" />
+      <figcaption>图 7　用户管理列表（示例筛选「平台管理员」）</figcaption>
+    </figure>
+    <h3>10.1 查找账号</h3>
+    <ol class="steps">
+      <li>点击左侧「用户与权限 → 用户管理」。</li>
+      <li>顶部筛选支持：搜索工号 / 姓名 / ID，按角色、学院（含「未同步 / 未分配」）、状态筛选。</li>
+      <li>需要还原条件时点击「清除筛选」。列表列包括 ID、用户名、昵称、角色、学院、状态与操作。</li>
+    </ol>
+    <h3>10.2 调整单个账号的角色与权限</h3>
+    <ol class="steps">
+      <li>在列表目标行点击「角色权限」，打开权限弹窗。</li>
+      <li>选择角色（四层角色）、所属学院（标注「（数据范围=全校）」的角色不受学院限制），查看数据权限说明。</li>
+      <li>按需勾选权限：知识库中心权限（<code>kb.use</code> / <code>kb.manage</code>）、申请开通制能力（<code>dev.entry</code> / <code>agent.create</code>）、数据工场与后台管理权限（EXTRA_PERMS：<code>data.view</code>、<code>data.manage</code>、<code>admin.dashboard</code>、<code>admin.agent</code>、<code>admin.model</code>、<code>admin.user</code>、<code>admin.config</code>、<code>admin.file</code>、<code>admin.log</code>、<code>admin.industry</code>、<code>admin.xixi</code>）。</li>
+      <li>点击保存，后端只写入发生变化的权限项；让该用户刷新前台或重新登录后生效。</li>
+    </ol>
+    <h3>10.3 禁用 / 启用与重置密码</h3>
+    <ol class="steps">
+      <li>在目标行点击「禁用」并确认，可临时禁止该账号登录；再次点击「启用」恢复。</li>
+      <li>点击「重置密码」并确认，系统会生成新的临时密码并在页面展示一次，请通过安全渠道转交本人并提醒尽快修改。</li>
+      <li>重置后原密码立即失效。</li>
+    </ol>
+    <h3>10.4 导出与批量导入</h3>
+    <ol class="steps">
+      <li>点击「导出 CSV」，导出当前筛选条件下的账号数据（CSV 中用户名前带制表符，避免表格软件自动转义）。
+
+      </li>
+      <li>点击「批量导入」打开导入弹窗，下载模板或直接粘贴 CSV，列格式为：<code>用户名, 昵称, 角色, 学院ID, 初始密码</code>。</li>
+      <li>提交导入后，查看结果摘要「新建 X · 更新 Y · 跳过 Z」；新建账号的初始密码会一次性展示，请及时记录并通过安全渠道分发。</li>
+    </ol>
+    <div class="callout warn"><span class="t">注意</span>批量导入会按用户名匹配已有账号并更新对应字段，操作前请确认 CSV 内容与学院 ID；导入结果中的初始密码不要截图外传。</div>
+
+    <!-- roles -->
+    <h2 id="roles"><span class="no">11</span>角色权限<span class="perm">admin.user</span></h2>
+    <p class="sec-lead">以矩阵方式维护四层角色（普通用户 / 学院管理员 / 校领导 / 平台管理员）的功能与权限默认值。</p>
+    <ol class="steps">
+      <li>点击左侧「用户与权限 → 角色权限」，打开角色 × 功能 / 权限点矩阵。</li>
+      <li>在矩阵中为对应角色勾选或取消功能与权限点；列头「整列」开关可一键整列启用或关闭（整列全关时会二次确认）。</li>
+      <li>修改完成后点击「保存角色默认」，页面提示「角色默认权限已保存，前台刷新后生效」。</li>
+      <li>如需了解某角色在某功能上的实际效果，可到前台用该角色账号复核，或到「用户管理 → 角色权限」查看单个用户的额外权限。</li>
+    </ol>
+    <div class="callout"><span class="t">生效逻辑</span>用户最终权限 = 角色默认权限 + 用户管理里为该用户单独勾选的权限项。修改角色默认会影响该角色下所有未单独调整的用户。</div>
+
+    <!-- features -->
+    <h2 id="features"><span class="no">12</span>前台功能管理<span class="perm">admin.user</span></h2>
+    <p class="sec-lead">控制前台 V2 的导航功能显隐、访问门槛、角色默认权限与数据范围，包含三个 Tab：功能与门槛、角色默认、数据权限。</p>
+    <figure>
+      <img src="admin-manual-assets/07-features.png" alt="前台功能管理" />
+      <figcaption>图 8　前台功能管理（功能与门槛）</figcaption>
+    </figure>
+    <h3>12.1 功能与门槛</h3>
+    <ol class="steps">
+      <li>点击左侧「用户与权限 → 前台功能管理」，默认进入「功能与门槛」Tab（也可通过 <code>#/admin/features</code> 直达）。</li>
+      <li>顶部概览条展示功能启用数量等概况；表格每行左侧为功能（类型标签 + 名称 + key），右侧为路由、门槛（游客可见 / 需登录 / 需权限）、权限点、启用、顶栏、NEW、排序（↑↓）。</li>
+      <li>按分组折叠 / 展开查看主功能与子功能：修改启用、顶栏显示、NEW 角标等开关，或用 ↑↓ 调整导航顺序。</li>
+      <li>需要添加站外入口时点击「＋ 添加自定义外链」，填写名称与链接地址（必填），按需勾选 NEW 角标，保存。</li>
+      <li>完成后点击底部「保存配置」，提示「已保存，前台刷新后生效」。误改可点击「恢复默认」。</li>
+    </ol>
+    <h3>12.2 角色默认</h3>
+    <ol class="steps">
+      <li>切换到「角色默认」Tab（<code>#/admin/features/role</code>），查看普通用户 / 学院管理员 / 校领导 / 平台管理员 × 功能的默认开通矩阵。</li>
+      <li>勾选或取消对应角色对某功能的默认权限；列头「整列」可一键切换整列。</li>
+      <li>点击底部「保存配置」写入平台。</li>
+    </ol>
+    <h3>12.3 数据权限</h3>
+    <ol class="steps">
+      <li>切换到「数据权限」Tab（<code>#/admin/features/scope</code>），查看各角色的数据范围（无 / 本院 / 全校）。</li>
+      <li>按需调整角色数据范围；游客固定为「无」，不可修改。</li>
+      <li>点击底部「保存配置」保存。</li>
+    </ol>
+    <div class="callout warn"><span class="t">重要</span>页面底部提示：以上改动需点击「保存配置」后才写入平台；保存后提示「已保存，前台刷新后生效」。功能门槛与角色默认变更会影响全部用户，请谨慎操作并在前台复核。</div>
+
+    <!-- kbadmin -->
+    <h2 id="kbadmin"><span class="no">13</span>知识库管理<span class="perm">kb.manage</span></h2>
+    <p class="sec-lead">管理平台所有知识库的创建、审核、可见范围与文件维护。前台知识库中心也需要该权限才能创建公开库 / 部门库。</p>
+    <ol class="steps">
+      <li>点击左侧「内容运营 → 知识库管理」。</li>
+      <li>点击「新建库」，填写库名称（必填）、可见范围（个人库 / 部门库 / 公开库）、描述，保存。</li>
+      <li>列表展示：名称、可见范围、状态（已上线 / 待审核 / 已驳回）、文件数、知识块数、问答数、容量进度与操作。</li>
+      <li>公开库需审核：对待审核行点击「通过」或「驳回」；驳回后按需修改并重新提交。</li>
+      <li>点击「详情」打开弹窗：可修改名称、描述、可见范围；在文件子表中对单个文件执行「重建」（重建向量索引）或「删除」。</li>
+      <li>需要删除整个知识库时点击「删除」并确认。</li>
+    </ol>
+    <div class="callout red"><span class="t">高风险操作</span>删除知识库会连带删除其下文件、知识块与向量数据，不可恢复。容量上限取自基础配置中的 <code>kb.max_size_mb.private / dept / public</code>。</div>
+
+    <!-- xixi -->
+    <h2 id="xixi"><span class="no">14</span>锡锡导员管理<span class="perm">admin.xixi</span></h2>
+    <p class="sec-lead">锡锡导员（语音智能体）管理入口页，实际管理操作在独立的锡锡导员平台完成。</p>
+    <figure>
+      <img src="admin-manual-assets/08-xixi.png" alt="锡锡导员管理" />
+      <figcaption>图 9　锡锡导员管理入口</figcaption>
+    </figure>
+    <ol class="steps">
+      <li>点击左侧「内容运营 → 锡锡导员管理」，页面展示功能说明与 8 个能力格（添加智能体、音色克隆、声纹识别、设备管理、知识库、模型配置、参数字典、聊天记录）。</li>
+      <li>点击「前往锡锡导员管理平台 →」，按提示携票跳转至正式版管理平台（<code>http://210.28.144.49:8002/</code>）。</li>
+      <li>在独立平台中按对应能力格完成管理操作后，返回 AI 中台后台继续其他工作。</li>
+    </ol>
+    <div class="callout"><span class="t">说明</span>如点击后未能跳转，请检查浏览器是否拦截了新窗口或确认当前网络可访问锡锡导员管理平台。</div>
+
+    <!-- quality -->
+    <h2 id="quality"><span class="no">15</span>运营与质量<span class="perm">admin.quality</span></h2>
+    <p class="sec-lead">从智能体表现、未命中问题、知识补充任务、对话明细与 AI 办事反馈五个角度跟踪问答质量。</p>
+    <ol class="steps">
+      <li>点击左侧「内容运营 → 运营与质量」，选择统计周期（近 7 天 / 近 30 天 / 近 90 天），点击「刷新」。</li>
+      <li>查看顶部 6 项 KPI 概览后，在 Tab 间切换：「智能体表现」「未命中问题」「知识补充任务」「对话明细」「AI 办事反馈」。</li>
+      <li>在「未命中问题」中找到需要补充知识的问题，点击「转补充任务」加入知识补充任务。</li>
+      <li>在「知识补充任务」中打开任务弹窗，可选择「AI 起草」生成补充内容，编辑后「采纳并标记完成」，或点击「忽略」。</li>
+      <li>在「AI 办事反馈」中查看差评，点击「处理」，填写必填的改进说明后「保存处理」，或点击「转知识补充任务」。</li>
+    </ol>
+
+    <!-- feedback -->
+    <h2 id="feedback"><span class="no">16</span>意见反馈<span class="perm">admin.dashboard</span></h2>
+    <p class="sec-lead">汇总来自 XixiBuddy 客户端与网页端的用户意见反馈，并跟踪处理状态。</p>
+    <ol class="steps">
+      <li>点击左侧「内容运营 → 意见反馈」。</li>
+      <li>通过顶部筛选按类型、来源（XixiBuddy 客户端 / 网页端）、状态筛选，或直接搜索关键词。</li>
+      <li>点击目标反馈的「详情」查看完整内容与提交信息。</li>
+      <li>处理完成后点击「标记处理」更新状态；如问题需要继续跟进，可点击「重新打开」。</li>
+    </ol>
+
+    <!-- clients -->
+    <h2 id="clients"><span class="no">17</span>客户端管理<span class="perm">admin.file</span></h2>
+    <p class="sec-lead">上传并发布 XixiBuddy 桌面客户端安装包，管理各平台版本的展示与上下架。</p>
+    <ol class="steps">
+      <li>点击左侧「内容运营 → 客户端管理」。</li>
+      <li>点击「上传安装包」，选择平台（必填）、架构、填写版本号（必填）、展示名、说明，选择安装包文件，点击「上传并上架」。</li>
+      <li>在列表中按平台、架构、状态筛选；点击「编辑」可修改版本号、展示名、说明与排序。</li>
+      <li>需要暂停分发时点击「下架」，恢复时点击「上架」。</li>
+      <li>点击「删除」确认后会同时删除服务器上的安装包文件，请谨慎操作。</li>
+    </ol>
+
+    <!-- simulator -->
+    <h2 id="simulator"><span class="no">18</span>企微仿真<span class="perm">admin.user</span></h2>
+    <p class="sec-lead">在电脑浏览器中模拟企业微信 H5 端展示效果，便于验收移动端页面与权限可见性。</p>
+    <ol class="steps">
+      <li>点击左侧「用户与权限 → 企微仿真」。</li>
+      <li>在左栏按工号 / 姓名搜索并选择要模拟的用户；查看用户摘要（角色、数据范围、待分配、学院、可见导航标签）。</li>
+      <li>在右栏选择设备型号（iPhone / 华为 MatePad / 自定义，宽度 280–1200px、高度 400–1400px）。</li>
+      <li>按需点击「刷新」重载、选择缩放（自适应 / 手动）；手机壳内展示 <code>/v2/?wecom=1&amp;emb=1</code> 页面。</li>
+      <li>离开页面后模拟登录态会自动还原，不会影响当前管理员登录状态。</li>
+    </ol>
+
+    <!-- sensitive -->
+    <h2 id="sensitive"><span class="no">19</span>敏感词<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">维护内容安全敏感词库，可对输入文本进行命中检测。</p>
+    <ol class="steps">
+      <li>点击左侧「内容运营 → 敏感词」进入页面。</li>
+      <li>在「敏感词」「分类」输入框中填写内容，点击「添加」加入词库。</li>
+      <li>在表格中通过启用开关控制单个敏感词是否生效，或点击「删除」移除。</li>
+      <li>使用页面上的「命中检测」输入一段文本进行测试，确认是否能命中已配置的敏感词。</li>
+    </ol>
+
+    <!-- basic -->
+    <h2 id="basic"><span class="no">20</span>基础配置<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">维护平台站点信息、模型网关地址、知识库与上传限制、标注服务与关于页等基础项。</p>
+    <figure>
+      <img src="admin-manual-assets/10-basic.png" alt="基础配置" />
+      <figcaption>图 10　基础配置</figcaption>
+    </figure>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 基础配置」。</li>
+      <li>按需修改：系统名称、副标题、页脚文案、联系邮箱、模型网关 base、知识库各类型容量上限、上传大小上限、允许上传类型、标注服务地址与 Token、关于页相关字段。</li>
+      <li>游客模式（<code>guest.mode</code>）保存后即时生效；「建设中智能体」展示行为由 <code>plaza.hide_building</code> 控制，按需调整。</li>
+      <li>系统 Logo 可点击上传替换，或点击「恢复默认」还原。</li>
+      <li>点击「保存配置」写入；可点击「测试标注连通」确认标注服务配置是否可用。</li>
+    </ol>
+    <div class="callout warn"><span class="t">注意</span>上传大小、允许类型与知识库容量上限会影响所有用户的上传与建库行为，修改前请先确认服务器存储容量。</div>
+
+    <!-- backup -->
+    <h2 id="backup"><span class="no">21</span>配置备份<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">导出或导入平台配置备份，用于迁移、恢复或留档。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 配置备份」。</li>
+      <li>点击「导出全部配置」下载备份文件，妥善保存。</li>
+      <li>需要恢复时点击「导入备份文件」，选择备份文件并确认覆盖式导入。</li>
+      <li>导入完成后按提示刷新相关页面核对配置是否生效。</li>
+    </ol>
+    <div class="callout red"><span class="t">安全警示</span>备份文件包含大模型密钥等敏感配置，请勿上传到公开渠道或随意外发；导入为覆盖式操作，请先备份当前配置。</div>
+
+    <!-- files -->
+    <h2 id="files"><span class="no">22</span>文件管理<span class="perm">admin.file</span></h2>
+    <p class="sec-lead">查看并管理平台已上传的文件，支持搜索、下载与删除；该页面不提供上传入口。</p>
+    <figure>
+      <img src="admin-manual-assets/11-files.png" alt="文件管理" />
+      <figcaption>图 11　文件管理</figcaption>
+    </figure>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 文件管理」。</li>
+      <li>在搜索框输入文件名关键词查找目标文件。</li>
+      <li>点击「下载」保存到本地；确认不再需要的文件可点击「删除」并确认。</li>
+      <li>如需上传文件，请到对应的业务入口（如知识库文件上传、客户端安装包上传）操作。</li>
+    </ol>
+
+    <!-- logs -->
+    <h2 id="logs"><span class="no">23</span>操作日志<span class="perm">admin.log</span></h2>
+    <p class="sec-lead">记录后台关键操作，便于审计与问题追溯，页面只读。</p>
+    <figure>
+      <img src="admin-manual-assets/12-logs.png" alt="操作日志" />
+      <figcaption>图 12　操作日志（IP 列已做模糊处理）</figcaption>
+    </figure>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 操作日志」。</li>
+      <li>在搜索框输入操作人、操作内容等关键词，或选择起始 / 结束日期缩小范围。</li>
+      <li>在列表中查看操作时间、操作人、操作类型与详情；需要留档可截图或复制记录。</li>
+    </ol>
+
+    <!-- loginlogs -->
+    <h2 id="loginlogs"><span class="no">24</span>登录日志<span class="perm">admin.log</span></h2>
+    <p class="sec-lead">记录账号登录情况，用于排查登录异常与安全审计，页面只读。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 登录日志」。</li>
+      <li>输入搜索关键词（用户名 / 工号 / IP 等），并按结果筛选（成功 / 失败）过滤记录。</li>
+      <li>查看登录时间、账号、结果与来源信息；如需进一步排查，可结合「操作日志」对照。</li>
+    </ol>
+
+    <!-- health -->
+    <h2 id="health"><span class="no">25</span>服务健康<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">以卡片网格展示各依赖服务的探测状态，用于快速判断平台健康度，页面只读。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 服务健康」。</li>
+      <li>查看各服务健康卡片（如数据库、模型服务、网关、知识库检索等）的状态。</li>
+      <li>需要重新探测时点击「重新探测」，稍候查看最新状态；若某项持续异常，请联系运维排查。</li>
+    </ol>
+
+    <!-- jobs -->
+    <h2 id="jobs"><span class="no">26</span>数据抓取<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">管理「行业动态」与「就业推荐」两类数据抓取任务的周期、采集源与数据。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 数据抓取」，在顶部 Tab 切换「行业动态」「就业推荐」。</li>
+      <li>点击「修改周期」打开弹窗，选择常用频率或填写 5 段 Cron 表达式（分 时 日 月 周），保存。</li>
+      <li>需要立即执行一次抓取时点击「立即抓取」；在统计卡与最近日志中查看抓取结果。</li>
+      <li>在抓取数据列表中查看已入库数据；就业推荐列表支持按条件筛选。</li>
+      <li>在「采集源管理」中新建 / 编辑采集源、启用或停用；在「行业域配置」中新增行业域并保存域配置。</li>
+    </ol>
+    <div class="callout warn"><span class="t">注意</span>Cron 表达式填写错误会导致定时任务无法执行，修改后请留意最近日志与下次抓取时间；「立即抓取」可能对目标站点产生请求压力，请勿频繁触发。</div>
+
+    <!-- usage -->
+    <h2 id="usage"><span class="no">27</span>用量统计<span class="perm">admin.dashboard</span></h2>
+    <p class="sec-lead">展示模型调用维度的用量统计与每日柱状图，辅助了解平台对话使用趋势。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 用量统计」。</li>
+      <li>查看顶部模型用量统计卡（近 7 天对话量、日均、峰值日）与下方每日柱状图。</li>
+      <li>页面会给出提示：当前统计为「对话调用量」维度，不等同于 token 账单用量；需要核对费用请结合模型供应商账单。</li>
+    </ol>
+
+    <!-- conversations -->
+    <h2 id="conversations"><span class="no">28</span>对话管理<span class="perm">admin.log</span></h2>
+    <p class="sec-lead">按条件检索平台对话记录并查看消息流，用于处理用户反馈与质量抽查，页面只读。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 对话管理」。</li>
+      <li>填写搜索条件：标题 / 姓名 / 工号关键词、智能体、起止时间，点击「查询」；需要清空条件时点击「重置」。</li>
+      <li>在结果列表中找到目标对话，点击「查看」打开弹窗，浏览该对话的消息流。</li>
+      <li>查看完毕后关闭弹窗即可；如需留存请由管理员按数据安全要求处理。</li>
+    </ol>
+    <div class="callout warn"><span class="t">隐私提醒</span>对话内容可能包含师生个人信息，请仅在授权范围内查看，不要截图或转发。</div>
+
+    <!-- faq -->
+    <h2 id="faq"><span class="no">29</span>常见问题与注意事项</h2>
+    <h3>Q1：登录后左侧菜单比手册少？</h3>
+    <p>当前账号未获授对应菜单权限。超级管理员可在「用户与权限 → 用户管理」为该账号调整角色或单独勾选后台权限；或在「角色权限」中调整角色默认。直接输入无权限的 <code>#/admin/...</code> 地址也会被自动跳到第一个有权页面。</p>
+    <h3>Q2：修改前台功能 / 基础配置后前台没变化？</h3>
+    <p>先确认已点击页面底部的「保存配置」并看到保存成功提示；保存后通常需要刷新前台页面或重新登录生效。部分配置受缓存影响，可稍候重试。</p>
+    <h3>Q3：模型管理里新增了模型，但对话实际没切换？</h3>
+    <p>模型管理只维护「模型服务」页面展示信息；实际调用由「模型服务 → 大模型配置」决定，需在该页选择供应商并「设为当前使用」。</p>
+    <h3>Q4：误删了智能体 / 知识库怎么办？</h3>
+    <p>智能体删除后可到「智能体 → 回收站」恢复；知识库删除会连带清除文件、知识块与向量，无法恢复，操作前请谨慎。智能体临时下线建议使用「停用」开关。</p>
+    <h3>Q5：重置密码后新密码在哪里看？</h3>
+    <p>点击「重置密码」并确认后，系统会在页面提示中展示一次生成的临时密码。请立即通过安全渠道告知本人，并提醒其尽快修改；不要将密码写入文档或发到公开群。</p>
+    <h3>Q6：配置备份文件可以外发吗？</h3>
+    <p>不可以。备份文件包含大模型 API Key 等敏感配置，请仅在管理员之间通过安全方式传递并妥善保管。</p>
+    <h3>Q7：为什么有些菜单打开了是空的 / 无法操作？</h3>
+    <p>先查看页面是否有提示信息（如权限不足、服务未连接、无数据）；「算力服务器」4 个页面、日志类页面、对话管理、服务健康为只读，属正常设计。若接口异常，请到「基础配置」或「服务健康」查看依赖服务状态并联系运维。</p>
+
+    <footer class="doc-foot">
+      锡职大 AI 中台（V2）管理后台操作手册 · v1.0 · 2026-12-25<br />
+      后台入口：<a href="https://aicenter.wxut.edu.cn/v2/#/admin/login" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/#/admin/login</a>　｜　前台入口：<a href="https://aicenter.wxut.edu.cn/v2/" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/</a><br />
+      本手册按后台菜单结构逐页整理；全部截图取自线上当前版本（2026-12-25），具体界面以线上最新版本为准。
+    </footer>
+  </main>
+</div>
+</body>
+</html>

@@ -978,3 +978,340 @@ export function GpuLogsPage({ toast }) {
     <div className="v2-notice blue" style={{ marginTop: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>vLLM 仅提供聚合指标，无逐条请求明细。如需「每条请求的模型/智能体/用户/token/耗时」明细，需在平台对话链路加记账（二期）。</span></div>
   </>);
 }
+
+/* ================= 制度同步（OA 门户三个栏目 → 知识库） ================= */
+const OA_STATE_TAG = {
+  pending_review: ['mid', '待确认'], queued: ['blue', '排队中'], processing: ['blue', '处理中'],
+  done: ['ok', '已入库'], skipped: ['off', '已跳过'], failed: ['off', '失败'], ignored: ['off', '已忽略'],
+};
+const OA_RUN_STATUS = { running: ['blue', '运行中'], success: ['ok', '成功'], partial: ['mid', '部分失败'], failed: ['off', '失败'] };
+const OA_TRIGGER = { manual: '手动', schedule: '定时', preview: '预演', test: '测试' };
+const OA_MODE = { rules: '制度类自动入库、通知类待确认', all: '全部自动入库' };
+
+export function OaSyncPage({ toast }) {
+  const [st, setSt] = useState(null);
+  const [form, setForm] = useState({ enabled: false, cron: '0 30 2 * * ?', mode: 'rules', username: '', password: '' });
+  const [tab, setTab] = useState('docs');
+  const [docs, setDocs] = useState(null);
+  const [page, setPage] = useState(1);
+  const [stateFilter, setStateFilter] = useState('all');
+  const [keyword, setKeyword] = useState('');
+  const [q, setQ] = useState('');
+  const [logs, setLogs] = useState([]);
+  const [busy, setBusy] = useState('');
+  const [pick, setPick] = useState(null); // { doc, kbId, action }
+  const [detailRun, setDetailRun] = useState(null);
+  const [testRes, setTestRes] = useState(null);
+  const loadedRef = React.useRef(false);
+  const timerRef = React.useRef(null);
+  const curRef = React.useRef({ tab, page, stateFilter, q });
+  curRef.current = { tab, page, stateFilter, q };
+
+  const applyStatus = (s, force) => {
+    setSt(s);
+    if (s && (force || !loadedRef.current)) {
+      loadedRef.current = true;
+      setForm({ enabled: !!s.enabled, cron: s.cron || '0 30 2 * * ?', mode: s.mode || 'rules', username: s.username || '', password: '' });
+    }
+  };
+  const loadStatus = () => aj('GET', '/admin/oa-sync/status').then((s) => applyStatus(s, false)).catch((e) => { if (!loadedRef.current) { loadedRef.current = true; toast('加载失败：' + e.message); } });
+  const loadDocs = (pg, sf, kw) => {
+    const p = pg == null ? curRef.current.page : pg;
+    const s = sf == null ? curRef.current.stateFilter : sf;
+    const k = kw == null ? curRef.current.q : kw;
+    const qs = `page=${p}&size=20&state=${encodeURIComponent(s === 'all' ? '' : s)}&keyword=${encodeURIComponent(k || '')}`;
+    return aj('GET', '/admin/oa-sync/docs?' + qs).then((d) => setDocs(d)).catch((e) => { setDocs({ total: 0, items: [] }); toast('文档加载失败：' + e.message); });
+  };
+  const loadLogs = () => aj('GET', '/admin/oa-sync/logs').then((l) => setLogs(Array.isArray(l) ? l : [])).catch(() => {});
+  const reloadAll = () => { loadStatus(); loadDocs(); loadLogs(); };
+
+  useEffect(() => { loadStatus(); loadLogs(); }, []);
+  useEffect(() => { if (tab === 'docs') loadDocs(); if (tab === 'runs') loadLogs(); }, [tab, page, stateFilter, q]);
+  useEffect(() => {
+    clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      loadStatus();
+      if (curRef.current.tab === 'docs') loadDocs();
+      if (curRef.current.tab === 'runs') loadLogs();
+    }, 6000);
+    return () => clearInterval(timerRef.current);
+  }, []);
+
+  const saveCfg = async () => {
+    setBusy('save');
+    try {
+      const body = { enabled: !!form.enabled, cron: (form.cron || '').trim(), mode: form.mode, username: (form.username || '').trim() };
+      if (form.password) body.password = form.password;
+      const s = await aj('POST', '/admin/oa-sync/config', body);
+      applyStatus(s, true);
+      toast('同步设置已保存');
+    } catch (e) { toast('保存失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const testConn = async () => {
+    setBusy('test'); setTestRes(null);
+    try {
+      const r = await aj('POST', '/admin/oa-sync/test', {});
+      setTestRes(r);
+      toast(r.ok ? '连接测试成功' : ('连接失败：' + r.message));
+    } catch (e) { toast('测试失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const preview = async () => {
+    setBusy('preview');
+    try {
+      const r = await aj('POST', '/admin/oa-sync/preview', {});
+      setDetailRun({ ...r.run, detail: r.detail || [] });
+      toast(r.run && r.run.summary ? r.run.summary : '预演完成');
+      reloadAll();
+    } catch (e) { toast('预演失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const runNow = async () => {
+    if (!(await confirmDialog({ title: '立即同步 OA 制度', text: '将抓取三个栏目 2026 年的全部 PDF，比对后自动入库或生成待确认项；知识块/问答生成在后台继续执行。确定开始？', okText: '开始同步' }))) return;
+    setBusy('run');
+    try {
+      const r = await aj('POST', '/admin/oa-sync/run', {});
+      toast(r.message || '已启动同步');
+      setTab('runs'); loadLogs(); loadStatus();
+    } catch (e) { toast('启动失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const pickKb = (doc, action) => {
+    const def = doc.manualKbId || doc.classifyKbId || (doc.kbId) || 19;
+    setPick({ doc, kbId: def, action });
+  };
+  const submitPick = async () => {
+    if (!pick) return;
+    setBusy('doc');
+    try {
+      const path = pick.action === 'reclassify' ? `/admin/oa-sync/docs/${pick.doc.id}/reclassify` : `/admin/oa-sync/docs/${pick.doc.id}/confirm`;
+      const r = await aj('POST', path, { kbId: pick.kbId });
+      toast(r.message || '已提交入库');
+      setPick(null); reloadAll();
+    } catch (e) { toast('操作失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const doIgnore = async (doc) => {
+    if (!(await confirmDialog({ title: '忽略文档', text: `确认忽略「${doc.title || doc.docId}」？后续同步不再提示待确认。`, okText: '忽略' }))) return;
+    try { await aj('POST', `/admin/oa-sync/docs/${doc.id}/ignore`, {}); toast('已忽略'); reloadAll(); }
+    catch (e) { toast('操作失败：' + e.message); }
+  };
+  const doRetry = async (doc) => {
+    setBusy('doc:' + doc.id);
+    try { const r = await aj('POST', `/admin/oa-sync/docs/${doc.id}/retry`, {}); toast(r.message || '已重试'); reloadAll(); }
+    catch (e) { toast('重试失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const openRun = async (r) => {
+    try { const d = await aj('GET', `/admin/oa-sync/logs/${r.id}`); setDetailRun(d); }
+    catch (e) { toast('加载明细失败：' + e.message); }
+  };
+
+  const kbOpts = (st && st.kbs ? st.kbs : []).map((k) => ({ value: k.id, label: `${k.name}（${k.id}）` }));
+  const c = (st && st.counts) || {};
+  const active = (c.queued || 0) + (c.processing || 0);
+  const stTag = (s) => {
+    const t = OA_STATE_TAG[s] || ['off', s || '未知'];
+    return <span className={`v2-tag ${t[0]}`}>{t[1]}</span>;
+  };
+  const runTag = (s) => {
+    const t = OA_RUN_STATUS[s] || ['off', s || '未知'];
+    return <span className={`v2-tag ${t[0]}`}>{t[1]}</span>;
+  };
+  const srcName = { 31: '校级发文', 33: '部门发文/规章制度', 7: '校级规章制度' };
+
+  return (<>
+    <Head title="制度同步" sub="OA 门户 · 校级发文 / 部门发文/规章制度 / 校级规章制度 2026 年全量 PDF 自动比对、分类并入库"
+      right={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="v2-btn ghost" disabled={!!busy} onClick={testConn}>{busy === 'test' ? '测试中…' : '测试连接'}</button>
+        <button className="v2-btn ghost" disabled={!!busy || (st && st.running)} onClick={preview}>{busy === 'preview' ? '预演中…' : '预演（不入库）'}</button>
+        <button className="v2-btn" disabled={!!busy || (st && st.running)} onClick={runNow}>{busy === 'run' ? '启动中…' : (st && st.running ? '同步运行中…' : '立即同步')}</button>
+      </div>} />
+
+    {st && !st.hasPassword && (
+      <div className="v2-notice warn" style={{ marginBottom: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>尚未配置 OA 同步账号（后台加密保存，不在页面回显）。请到「同步设置」填写并保存后，再测试连接 / 预演 / 同步。</span></div>
+    )}
+    {st && st.running && (
+      <div className="v2-notice blue" style={{ marginBottom: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>同步任务正在执行，页面每 6 秒自动刷新；已入库文件的知识块/问答/向量由后台流水线继续生成。</span></div>
+    )}
+    {testRes && (
+      <div className={`v2-notice ${testRes.ok ? 'blue' : 'warn'}`} style={{ marginBottom: 14 }}>
+        <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+        <span>
+          {testRes.ok ? '连接正常：' : '连接失败：'}{testRes.message}
+          {testRes.ok && testRes.categories && testRes.categories.length > 0 && (
+            <span style={{ marginLeft: 8 }}>
+              {testRes.categories.map((x) => `${x.name} 共 ${x.total} 条（PDF ${x.pdfCount} / 非PDF ${x.nonPdfCount}）`).join('；')}
+            </span>
+          )}
+        </span>
+      </div>
+    )}
+
+    <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-success)' }} /><div className="lb">已入库</div><div className="vl">{fmt(c.done || 0)}</div><div className="cmp">已完成处理并关联 kb_file</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-warning, #b45309)' }} /><div className="lb">待确认</div><div className="vl">{fmt(c.pending_review || 0)}</div><div className="cmp">非制度类或规则未命中，待人工确认</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--el-primary)' }} /><div className="lb">处理中</div><div className="vl">{fmt(active)}</div><div className="cmp">排队 + 生成问答/向量中</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-danger)' }} /><div className="lb">失败 / 已跳过 / 已忽略</div><div className="vl">{fmt((c.failed || 0) + (c.skipped || 0) + (c.ignored || 0))}</div><div className="cmp">失败 {fmt(c.failed || 0)} · 跳过 {fmt(c.skipped || 0)} · 忽略 {fmt(c.ignored || 0)}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-secondary)' }} /><div className="lb">上次同步</div><div className="vl" style={{ fontSize: 18 }}>{st && st.lastRun && st.lastRun.finishedAt ? st.lastRun.finishedAt : '—'}</div><div className="cmp">{st && st.lastRun ? `${OA_TRIGGER[st.lastRun.triggerType] || st.lastRun.triggerType} · ${st.lastRun.mode === 'preview' ? '预演' : '同步'} · ${OA_RUN_STATUS[st.lastRun.status] ? OA_RUN_STATUS[st.lastRun.status][1] : st.lastRun.status}` : '尚未运行'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: '#8B5CF6' }} /><div className="lb">下次自动同步</div><div className="vl" style={{ fontSize: 18 }}>{st && st.enabled ? (st.nextRunAt || '—') : '未开启'}</div><div className="cmp">{st && st.enabled ? ('cron ' + st.cron) : '开启开关并保存后生效'}</div></div>
+    </div>
+
+    <div className="v2-tabs" style={{ marginBottom: 14 }}>
+      <button className={'v2-tab' + (tab === 'docs' ? ' on' : '')} onClick={() => setTab('docs')}>文档台账{docs ? `（${fmt(docs.total)}）` : ''}</button>
+      <button className={'v2-tab' + (tab === 'runs' ? ' on' : '')} onClick={() => setTab('runs')}>运行记录</button>
+      <button className={'v2-tab' + (tab === 'settings' ? ' on' : '')} onClick={() => setTab('settings')}>同步设置</button>
+    </div>
+
+    {tab === 'docs' && (
+      <>
+        <div className="v2-filter-bar" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Select value={stateFilter} onChange={(v) => { setPage(1); setStateFilter(v); }} style={{ width: 140 }}
+            options={[['all', '全部状态'], ['pending_review', '待确认'], ['done', '已入库'], ['active', '处理中'], ['failed', '失败'], ['skipped', '已跳过'], ['ignored', '已忽略']]} />
+          <input className="v2-search" value={keyword} onChange={(e) => setKeyword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); setQ(keyword); } }} placeholder="搜索 标题 / 文号 / docid" style={{ width: 240 }} />
+          <button className="v2-btn ghost" onClick={() => { setPage(1); setQ(keyword); loadDocs(1, stateFilter, keyword); }}>搜索</button>
+          {(keyword || q) && <button className="v2-btn ghost" onClick={() => { setKeyword(''); setQ(''); setPage(1); loadDocs(1, stateFilter, ''); }}>清空</button>}
+        </div>
+        <div className="v2-tbl-wrap">
+          <table className="v2-table">
+            <thead><tr><th style={{ minWidth: 300 }}>文档</th><th>来源栏目</th><th>发布日期</th><th>自动分类</th><th>状态</th><th>知识库 / 进度</th><th>操作</th></tr></thead>
+            <tbody>
+              {docs && docs.items && docs.items.map((d) => {
+                const on = d.state === 'queued' || d.state === 'processing';
+                return (
+                  <tr key={d.id}>
+                    <td>
+                      <div className="oa-doc-title" style={{ color: 'var(--aink)', fontWeight: 500 }}>{d.title || '(无标题)'}</div>
+                      <div className="oa-doc-sub" style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 2 }}>docid {d.docId}{d.releaseTime ? ` · ${d.releaseTime}` : ''}{d.sizeBytes ? ` · ${fmtSize(d.sizeBytes)}` : ''}</div>
+                      {d.errorMsg && <div className="oa-doc-sub" style={{ fontSize: 11.5, color: 'var(--p-danger)', marginTop: 2 }}>{d.errorMsg}</div>}
+                    </td>
+                    <td>{d.sourceName || srcName[d.categoryId] || d.categoryId}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{d.releaseTime || '—'}</td>
+                    <td>
+                      {d.classifyLabel ? <span className="v2-tag blue">{d.classifyLabel}</span> : <span style={{ color: 'var(--p-t4)' }}>未分类</span>}
+                      {d.classifyScore != null && <span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 6 }}>{d.classifyScore}分{d.classifyMethod === 'llm' ? ' · 大模型' : ''}</span>}
+                      {d.classifyBasis && <div className="oa-basis-clamp" style={{ fontSize: 11, color: 'var(--p-t4)', marginTop: 2 }}>{d.classifyBasis}</div>}
+                    </td>
+                    <td>{stTag(d.state)}</td>
+                    <td>
+                      {d.kbName ? <a className="v2-link oa-kb-name" href={'#/kb/' + d.kbId}>{d.kbName}</a> : <span style={{ color: 'var(--p-t4)' }}>—</span>}
+                      {d.kbFileId && <div className="oa-kb-progress" style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 2 }}>
+                        {d.fileStatus === 'done' ? `知识块 ${fmt(d.chunkCount)} · 问答 ${fmt(d.qaCount)}` : (d.fileStatus === 'failed' ? ('流水线失败：' + (d.fileError || '')) : (d.fileStage || d.fileStatus || '待处理'))}
+                      </div>}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {d.state === 'pending_review' && <button className="v2-link" disabled={!!busy} onClick={() => pickKb(d, 'confirm')}>确认入库</button>}
+                      {d.state === 'failed' && <button className="v2-link" disabled={!!busy} onClick={() => doRetry(d)}>{busy === 'doc:' + d.id ? '重试中…' : '重试'}</button>}
+                      {d.state === 'skipped' && <button className="v2-link" disabled={!!busy} onClick={() => doRetry(d)}>重试</button>}
+                      {d.state === 'done' && <button className="v2-link" disabled={!!busy || on} onClick={() => pickKb(d, 'reclassify')}>调整分类</button>}
+                      {d.state === 'ignored' && <button className="v2-link" disabled={!!busy} onClick={() => pickKb(d, 'confirm')}>重新入库</button>}
+                      {(d.state === 'pending_review' || d.state === 'failed' || d.state === 'skipped' || d.state === 'ignored') && <button className="v2-link danger" disabled={!!busy} onClick={() => doIgnore(d)}>忽略</button>}
+                      {on && <span style={{ color: 'var(--p-t4)', fontSize: 12 }}>处理中…</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {docs && (!docs.items || !docs.items.length) && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无记录（可先点右上角「预演」或「立即同步」）</td></tr>}
+              {!docs && <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>加载中…</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {docs && docs.total > 20 && <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}><Pager page={page} total={docs.total} size={20} onPage={(p) => setPage(p)} /></div>}
+      </>
+    )}
+
+    {tab === 'runs' && (
+      <>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+          <button className="v2-btn ghost" onClick={loadLogs}>刷新记录</button>
+        </div>
+        <div className="v2-tbl-wrap">
+          <table className="v2-table">
+            <thead><tr><th>开始时间</th><th>触发</th><th>类型</th><th>状态</th><th style={{ textAlign: 'right' }}>扫描</th><th style={{ textAlign: 'right' }}>新增/更新</th><th style={{ textAlign: 'right' }}>入库</th><th style={{ textAlign: 'right' }}>待确认</th><th style={{ textAlign: 'right' }}>跳过/无变化/失败</th><th>摘要</th><th>操作</th></tr></thead>
+            <tbody>
+              {logs.map((r) => (
+                <tr key={r.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{r.startedAt || '—'}<div style={{ fontSize: 11.5, color: 'var(--p-t4)' }}>{r.finishedAt ? ('结束 ' + r.finishedAt) : ''}</div></td>
+                  <td>{OA_TRIGGER[r.triggerType] || r.triggerType}</td>
+                  <td>{r.mode === 'preview' ? '预演' : '同步'}</td>
+                  <td>{runTag(r.status)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.totalCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.newCount)} / {fmt(r.updatedCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.admittedCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.pendingCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.skippedCount)} / {fmt(r.unchangedCount)} / {fmt(r.failedCount)}</td>
+                  <td style={{ fontSize: 12 }}><div className="oa-summary-clamp">{r.summary || '—'}</div></td>
+                  <td><button className="v2-link" onClick={() => openRun(r)}>明细</button></td>
+                </tr>
+              ))}
+              {!logs.length && <tr><td colSpan={11} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无运行记录</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </>
+    )}
+
+    {tab === 'settings' && (
+      <div className="v2-card">
+        <div className="ct">同步设置</div>
+        <div className="cs">改动保存后立即生效；定时任务由后端进程内调度，无需服务器 crontab。</div>
+        <div style={{ marginTop: 14, maxWidth: 680 }}>
+          <div className="v2-fm-row"><label>启用定时同步</label><Switch on={form.enabled} onChange={(v) => setForm({ ...form, enabled: v })} /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>{st && st.enabled ? ('下次：' + (st.nextRunAt || '—')) : '当前未开启'}</span></div>
+          <div className="v2-fm-row"><label>Cron 表达式</label><input className="v2-fm-i" value={form.cron} onChange={(e) => setForm({ ...form, cron: e.target.value })} placeholder="0 30 2 * * ?" style={{ maxWidth: 260 }} /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>Spring 6 段 cron，默认每天 02:30（北京时间）</span></div>
+          <div className="v2-fm-row"><label>入库口径</label>
+            <Select value={form.mode} onChange={(v) => setForm({ ...form, mode: v })} style={{ width: 320 }} options={[['rules', '制度类自动入库、通知类待确认（默认）'], ['all', '全部自动入库']]} />
+          </div>
+          <div className="v2-fm-row"><label>OA 工号</label><input className="v2-fm-i" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="用于登录 OA 抓取公开制度文档的账号" style={{ maxWidth: 320 }} autoComplete="off" /></div>
+          <div className="v2-fm-row"><label>OA 密码</label><input className="v2-fm-i" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={st && st.hasPassword ? '已配置（加密保存），留空不修改' : '请输入 OA 密码'} style={{ maxWidth: 320 }} autoComplete="new-password" /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>{st && st.hasPassword ? '已配置' : '未配置'} · 仅密文落库，接口不回显</span></div>
+          <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
+            <button className="v2-btn" disabled={!!busy} onClick={saveCfg}>{busy === 'save' ? '保存中…' : '保存设置'}</button>
+            <button className="v2-btn ghost" disabled={!!busy} onClick={testConn}>{busy === 'test' ? '测试中…' : '测试连接'}</button>
+          </div>
+        </div>
+        <div className="v2-notice blue" style={{ marginTop: 18 }}>
+          <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+          <span>
+            抓取范围：OA 门户「校级发文（31）」「部门发文/规章制度（33）」「校级规章制度（7）」三个栏目 2026 年的全部 PDF 文件（按全量查询分页拉取，不再受单次 50 条限制）。部门文件中的 DOC/DOCX 会跳过并在预演明细中体现。
+            同名与去重规则：按 OA 文档标识（栏目+docid）跟踪版本；正文 SHA-256 相同跳过；知识库已有同名文档时不再跳过，按发布日期/更新时间以最新一版覆盖旧版（旧版记录标记为被最新文档覆盖；同名多份 OA 文档只保留最新一版）。分类规则：命中制度关键词按现有 9 个制度库归类，弱命中且自动入库时调大模型结合正文兜底；非制度类（通知/公示等）进入「待确认」人工决定。
+          </span>
+        </div>
+      </div>
+    )}
+
+    {pick && (
+      <Modal title={pick.action === 'reclassify' ? '调整分类 / 重新入库' : '确认入库'} width={560} onClose={() => setPick(null)}
+        footer={<><button className="v2-btn ghost" onClick={() => setPick(null)}>取消</button><button className="v2-btn" disabled={busy === 'doc'} onClick={submitPick}>{busy === 'doc' ? '提交中…' : (pick.action === 'reclassify' ? '确认调整' : '确认入库')}</button></>}>
+        <div className="oa-modal-doc-title" style={{ color: 'var(--aink)', fontWeight: 500, marginBottom: 6 }}>{pick.doc.title}</div>
+        <div style={{ fontSize: 12, color: 'var(--p-t4)', marginBottom: 12 }}>docid {pick.doc.docId} · 自动分类：{pick.doc.classifyLabel || '未分类'}{pick.doc.classifyScore != null ? `（${pick.doc.classifyScore} 分）` : ''}</div>
+        <div className="v2-fm-row"><label>目标知识库</label><Select value={pick.kbId} onChange={(v) => setPick({ ...pick, kbId: v })} style={{ width: 320 }} options={kbOpts} /></div>
+        <div className="v2-notice blue" style={{ marginTop: 8 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>{pick.action === 'reclassify' ? '调整后会把该文档迁移到新知识库并从 OA 重新拉取最新正文重建知识块/问答/向量。' : '确认后会从 OA 拉取最新正文入库，并自动重建知识块与问答。'}</span></div>
+      </Modal>
+    )}
+
+    {detailRun && (
+      <Modal title={`运行明细 #${detailRun.id || ''} · ${detailRun.mode === 'preview' ? '预演' : '同步'}`} width={980} onClose={() => setDetailRun(null)}
+        footer={<button className="v2-btn ghost" onClick={() => setDetailRun(null)}>关闭</button>}>
+        <div className="v2-notice blue" style={{ marginBottom: 12 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>{detailRun.summary || '—'}</span></div>
+        <div className="v2-tbl-wrap" style={{ maxHeight: 460, overflow: 'auto' }}>
+          <table className="v2-table">
+            <thead><tr><th>栏目</th><th>文档</th><th>日期</th><th>自动分类</th><th>动作</th><th>状态</th></tr></thead>
+            <tbody>
+              {(detailRun.detail || []).map((x, i) => (
+                <tr key={i}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{x.sourceName || srcName[x.categoryId] || x.categoryId || '—'}</td>
+                  <td className="oa-run-doc"><div className="oa-run-doc-title">{x.title || '—'}{x.docId ? <span style={{ color: 'var(--p-t4)', fontSize: 11.5 }}> · {x.docId}</span> : null}</div>{x.error ? <div className="oa-run-doc-title" style={{ color: 'var(--p-danger)', fontSize: 11.5 }}>{x.error}</div> : null}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{x.releaseTime || '—'}</td>
+                  <td>{x.classifyLabel ? <span className="v2-tag blue">{x.classifyLabel}{x.classifyScore != null ? ` ${x.classifyScore}` : ''}</span> : '—'}</td>
+                  <td>{x.action || '—'}</td>
+                  <td>{x.state ? stTag(x.state) : '—'}</td>
+                </tr>
+              ))}
+              {(!detailRun.detail || !detailRun.detail.length) && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '28px', color: 'var(--p-t4)' }}>无明细</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+    )}
+  </>);
+}

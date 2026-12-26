@@ -27,3 +27,7 @@ export function getUserPerms(id) {
 export function setUserPerm(id, permKey, granted) {
   return adminRequest.put(`/users/${id}/perm`, null, { params: { permKey, granted } });
 }
+
+export function importUsers(rows) {
+  return adminRequest.post('/users/import', { rows });
+}

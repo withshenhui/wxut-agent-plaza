@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getPublicConfig } from '../api/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { listKbs, createKb, listFiles, deleteFile, rebuildFile, searchInKb } from '../api/kb';
 import { apiBase } from '../api/request';
-import { Icon, XixiLoading, Pager, confirmDialog } from './ui.jsx';
+import { Icon, XixiLoading, Pager, confirmDialog, Select } from './ui.jsx';
 
 /* ============ 知识库中心频道 ============
    交互定稿依据 docs/知识库中心_原型.html（2026-11-22 用户逐轮打磨版）：
@@ -22,6 +23,17 @@ const fmtSize = (b) => {
   if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
   if (b >= 1024) return Math.round(b / 1024) + ' KB';
   return b + ' B';
+};
+
+const fmtJoinTime = (s) => {
+  if (!s) return '—';
+  return String(s).replace('T', ' ').slice(0, 16);
+};
+
+const isNewJoin = (s) => {
+  if (!s) return false;
+  const t = new Date(String(s).replace(' ', 'T')).getTime();
+  return Number.isFinite(t) && t <= Date.now() + 86400000 && Date.now() - t <= 7 * 86400000;
 };
 
 function scoreTag(s) {
@@ -130,13 +142,26 @@ function TestPanel({ kbId, toast }) {
 
 /* ---------- 库详情 ---------- */
 function KbDetail({ kb, onBack, toast, user }) {
+  const canWrite = !!kb.canWrite;
   const [files, setFiles] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [preview, setPreview] = useState(null);
   const [qaView, setQaView] = useState(null);
   const [fpage, setFpage] = useState(1);
+  const [fq, setFq] = useState('');
+  const [fst, setFst] = useState('');
   const [nameTip, setNameTip] = useState(null); // 文件名悬浮提示 {text,x,y} 视口坐标，跟随光标
+  // 单文件上传大小上限：来自后台基础配置 upload_max_size（MB），前台文案与校验同源
+  const [maxMb, setMaxMb] = useState(50);
+  const [kbMb, setKbMb] = useState({ private: 100, dept: 500, public: 2048 });
+  useEffect(() => {
+    getPublicConfig('upload_max_size').then((d) => { const v = parseInt((d && d.configValue) || '', 10); if (v > 0) setMaxMb(v); }).catch(() => {});
+    const keys = ['private', 'dept', 'public'];
+    Promise.all(keys.map((k) => getPublicConfig('kb.max_size_mb.' + k))).then((ds) => {
+      setKbMb((prev) => { const m = { ...prev }; keys.forEach((k, i) => { const v = parseInt((ds[i] && ds[i].configValue) || '', 10); if (v > 0) m[k] = v; }); return m; });
+    }).catch(() => {});
+  }, []);
   const PAGE_SIZE = 10;
   const fileRef = useRef(null);
   const timerRef = useRef(null);
@@ -178,7 +203,7 @@ function KbDetail({ kb, onBack, toast, user }) {
     for (const f of fileList) {
       const ext = (f.name.split('.').pop() || '').toLowerCase();
       if (!['pdf', 'docx', 'txt', 'md'].includes(ext)) { rej.push(f.name + '（格式不支持）'); continue; }
-      if (f.size > 50 * 1024 * 1024) { rej.push(f.name + '（超 50MB）'); continue; }
+      if (f.size > maxMb * 1024 * 1024) { rej.push(f.name + '（超 ' + maxMb + 'MB）'); continue; }
       ok.push(f);
     }
     if (rej.length) toast('已跳过：' + rej.join('、'));
@@ -213,8 +238,12 @@ function KbDetail({ kb, onBack, toast, user }) {
     try { await rebuildFile(kb.id, fid); toast('已重新入队处理'); load(); } catch (e) { toast(e.message || '操作失败'); }
   };
 
-  const processing = (files || []).filter((f) => f.status === 'pending' || f.status === 'processing');
-  const doneFiles = (files || []).filter((f) => f.status === 'done' || f.status === 'failed');
+  // 系统同步（OA 制度抓取）的文件后台静默处理，不展示处理过程，完成后直接出现在列表
+  const processing = (files || []).filter((f) => !f.oaSync && (f.status === 'pending' || f.status === 'processing'));
+  const fkw = fq.trim().toLowerCase();
+  const doneFiles = (files || []).filter((f) => (f.status === 'done' || (f.status === 'failed' && !f.oaSync))
+    && (!fkw || String(f.name || '').toLowerCase().includes(fkw))
+    && (!fst || f.status === fst));
   const totalPages = Math.max(1, Math.ceil(doneFiles.length / PAGE_SIZE));
   const curPage = Math.min(fpage, totalPages);
   const pagedFiles = doneFiles.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE);
@@ -228,40 +257,55 @@ function KbDetail({ kb, onBack, toast, user }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <h2>{kb.name}</h2>
           <span className="tag blue">{kb.visibility === 'private' ? '私有' : kb.visibility === 'dept' ? '部门库' : '公开'}</span>
+          {!canWrite && <span className="tag grey">只读</span>}
         </div>
-        <p>{kb.fileCount} 个文件{kb.chunkCount ? ` · ${kb.chunkCount} 原文块` : ''} · {kb.qaCount} 问答对 · {fmtSize(kb.sizeBytes)} / 500 MB</p>
+        <p>{kb.fileCount} 个文件{kb.chunkCount ? ` · ${kb.chunkCount} 原文块` : ''} · {kb.qaCount} 问答对 · {fmtSize(kb.sizeBytes)} / {kbMb[kb.visibility] || 500} MB</p>
       </div>
       <div className="v2-body kbx-detail">
         <div className="kbx-left">
-          <div className={`kbx-upload${dragOver ? ' drag' : ''}`}
-            onClick={() => fileRef.current?.click()}
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(false); upload(e.dataTransfer.files); }}>
-            <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.txt,.md" style={{ display: 'none' }}
-              onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
-            <Icon name="upload" size={22} />
-            <div className="t">{uploading ? '上传中…' : '点击或拖拽文件到此处上传'}</div>
-            <div className="d">PDF / DOCX / TXT / MD · 单文件 ≤ 50MB · 上传后自动处理入库，无需任何后续操作</div>
-          </div>
+          {canWrite ? (
+            <div className={`kbx-upload${dragOver ? ' drag' : ''}`}
+              onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => { e.preventDefault(); setDragOver(false); upload(e.dataTransfer.files); }}>
+              <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.txt,.md" style={{ display: 'none' }}
+                onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+              <Icon name="upload" size={22} />
+              <div className="t">{uploading ? '上传中…' : '点击或拖拽文件到此处上传'}</div>
+              <div className="d">支持 PDF / DOCX / TXT / MD 等文本类文件 · 单文件 ≤ {maxMb}MB · 上传后自动处理入库，无需任何后续操作</div>
+            </div>
+          ) : (
+            <div className="v2-notice blue">
+              <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+              <span>该知识库为只读共享库，由具备「知识库管理」权限的用户维护，仅支持预览原文、查看问答对与检索。</span>
+            </div>
+          )}
           {processing.map((f) => <Pipeline key={f.id} file={f} />)}
+          <div className="v2-filter-bar" style={{ marginBottom: 10 }}>
+            <input className="v2-search" value={fq} onChange={(e) => { setFq(e.target.value); setFpage(1); }} placeholder="搜索文件名" style={{ width: 200 }} />
+            <Select value={fst} onChange={(v) => { setFst(v); setFpage(1); }} options={[{ value: '', label: '全部状态' }, { value: 'done', label: '已解析' }, { value: 'failed', label: '解析失败' }]} />
+            {(fq || fst) && <button className="v2-link" onClick={() => { setFq(''); setFst(''); setFpage(1); }}>清除筛选</button>}
+            <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--p-t4)' }}>共 {doneFiles.length} 个文件</span>
+          </div>
           <div className="kbx-files">
             <table className="v2-tbl">
-              <thead><tr><th>文件</th><th>大小</th><th>问答对</th><th>状态</th><th style={{ width: 150 }}>操作</th></tr></thead>
+              <thead><tr><th>文件</th><th>大小</th><th>问答对</th><th style={{ width: 140 }}>入库时间</th><th>状态</th><th style={{ width: 150 }}>操作</th></tr></thead>
               <tbody>
-                {doneFiles.length === 0 && <tr><td colSpan={5} className="v2-empty-cell">暂无文件，上传第一个文档开始建库</td></tr>}
+                {doneFiles.length === 0 && <tr><td colSpan={6} className="v2-empty-cell">{(fq || fst) ? '没有匹配的文件，试试调整筛选条件' : '暂无文件，上传第一个文档开始建库'}</td></tr>}
                 {pagedFiles.map((f) => (
                   <tr key={f.id}>
-                    <td className="kbx-fname" onMouseEnter={(e) => enterName(f, e)} onMouseMove={moveName} onMouseLeave={leaveName}><span className="kbx-fname-t"><span className={`kbx-fic ${f.ext}`}>{(f.ext || '').toUpperCase()}</span>{f.name}</span></td>
+                    <td className="kbx-fname" onMouseEnter={(e) => enterName(f, e)} onMouseMove={moveName} onMouseLeave={leaveName}><span className="kbx-fname-t"><span className={`kbx-fic ${f.ext}`}>{(f.ext || '').toUpperCase()}</span><span className="kbx-fname-text">{f.name}</span>{f.oaSync && <span className="tag blue kbx-ftag">系统同步</span>}{isNewJoin(f.joinAt || f.createdAt) && <span className="tag green kbx-ftag">新</span>}</span></td>
                     <td className="kbx-fsize">{fmtSize(f.sizeBytes)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{f.qaCount ?? '—'}{f.qaCount ? <span className="lnk" style={{ marginLeft: 8 }} onClick={() => setQaView(f)}>预览</span> : ''}</td>
+                    <td className="kbx-ftime">{fmtJoinTime(f.joinAt || f.createdAt)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{f.status === 'done' ? <span className="tag green">已解析</span>
                       : f.status === 'failed' ? <span className="tag red" title={f.errorMsg}>失败</span>
                       : <span className="tag amber">{f.stage || '处理中'}</span>}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {f.ext !== 'qa' && <span className="lnk" onClick={() => setPreview(f)}>预览</span>}
-                      <span className="lnk" style={{ marginLeft: f.ext !== 'qa' ? 10 : 0 }} onClick={() => rebuild(f.id)}>重建索引</span>
-                      <span className="lnk danger" style={{ marginLeft: 10 }} onClick={() => del(f.id)}>删除</span>
+                      {canWrite && <span className="lnk" style={{ marginLeft: f.ext !== 'qa' ? 10 : 0 }} onClick={() => rebuild(f.id)}>重建索引</span>}
+                      {canWrite && <span className="lnk danger" style={{ marginLeft: 10 }} onClick={() => del(f.id)}>删除</span>}
                     </td>
                   </tr>
                 ))}
@@ -403,15 +447,16 @@ function authHeader() {
 }
 
 /* ---------- 新建弹窗 ---------- */
-function NewKbDialog({ onClose, onCreated, toast }) {
+function NewKbDialog({ onClose, onCreated, toast, canManage }) {
   const [name, setName] = useState('');
   const [vis, setVis] = useState('private');
   const [busy, setBusy] = useState(false);
-  const VIS = [
+  const ALL_VIS = [
     { key: 'private', t: '私有', d: '仅自己可见' },
-    { key: 'dept', t: '部门库', d: '本部门可读' },
-    { key: 'public', t: '公开库', d: '审核后全校' },
+    { key: 'dept', t: '部门库', d: '本部门可读（需知识库管理权限）' },
+    { key: 'public', t: '公开库', d: '审核后全校（需知识库管理权限）' },
   ];
+  const VIS = canManage ? ALL_VIS : ALL_VIS.filter((v) => v.key === 'private');
   const create = async () => {
     if (!name.trim()) { toast('请填写库名称'); return; }
     setBusy(true);
@@ -441,6 +486,7 @@ function NewKbDialog({ onClose, onCreated, toast }) {
                 </div>
               ))}
             </div>
+            {!canManage && <div className="hint">公开库与部门库需「知识库管理」权限创建维护；个人库仅自己可见</div>}
           </div>
         </div>
         <div className="kbx-dlg-f">
@@ -508,9 +554,21 @@ export default function V2Knowledge({ user, requireLogin, toast }) {
           <h2>知识库中心</h2>
           <p>上传即建库，处理全自动 —— 原文块 + 问答对双粒度入库，答案带出处</p>
         </div>
-        <button className="btn-primary" onClick={() => { if (requireLogin()) setShowNew(true); }}>
-          <Icon name="plus" size={13} /> 新建知识库
-        </button>
+        <div className="kbx-actions">
+          {!!user && ((user.perms || []).includes('agent.create') || user.role === 'admin') && (
+            <>
+              <button className="kbx-myagents" onClick={() => navigate('/myagents')} title="查看我的智能体与审批状态">
+                <Icon name="clipboard" size={13} /> 我的智能体
+              </button>
+              <button className="btn-primary" onClick={() => { if (requireLogin()) navigate('/myagents?new=1'); }} title="用知识库搭一个专属问答助手（轻量知识库问答）">
+                <Icon name="robot" size={13} /> 新建智能体
+              </button>
+            </>
+          )}
+          <button className="btn-primary" onClick={() => { if (requireLogin()) setShowNew(true); }}>
+            <Icon name="plus" size={13} /> 新建知识库
+          </button>
+        </div>
       </div>
       <div className="v2-body">
         <div className="v2-tabs kbx-tabs">
@@ -545,7 +603,7 @@ export default function V2Knowledge({ user, requireLogin, toast }) {
         )}
       </div>
       {showNew && (
-        <NewKbDialog onClose={() => setShowNew(false)} toast={toast}
+        <NewKbDialog onClose={() => setShowNew(false)} toast={toast} canManage={!!user && (user.perms || []).includes('kb.manage')}
           onCreated={(id) => { setShowNew(false); load(); }} />
       )}
     </>

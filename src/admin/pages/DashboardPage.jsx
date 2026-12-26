@@ -115,7 +115,7 @@ export default function DashboardPage() {
   const quicks = [
     { b: '新建智能体', s: '上架到智能体广场', ic: <RobotOutlined />, bg: '#ECF0FF', color: '#3B5AE6', to: '/admin/agents' },
     { b: '模型通道配置', s: '大模型密钥与端点', ic: <SettingOutlined />, bg: '#F3EFFF', color: '#5B3FD1', to: '/admin/llm-config' },
-    { b: '基础配置', s: '站点信息与菜单', ic: <EditOutlined />, bg: '#FCF3E3', color: '#B45309', to: '/admin/configs' },
+    { b: '基础配置', s: '系统信息与菜单', ic: <EditOutlined />, bg: '#FCF3E3', color: '#B45309', to: '/admin/configs' },
     { b: '操作日志', s: '后台操作审计', ic: <FileTextOutlined />, bg: '#E3F6FA', color: '#0891B2', to: '/admin/logs' },
   ];
 

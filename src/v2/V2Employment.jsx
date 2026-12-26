@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { apiBase } from '../api/request';
 import { Icon, XixiLoading } from './ui.jsx';
+import { trackView } from '../api/insight';
 
 /** 就业工作台（洞察频道第 5 工作台）：岗位库 / 意向 / 供需对照 / 重点帮扶 */
 export function EmploymentWorkbench({ onBack, toast, user, dataScope }) {
+  useEffect(() => { trackView('employment'); }, []);
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -77,9 +79,29 @@ export function EmploymentWorkbench({ onBack, toast, user, dataScope }) {
 
             <div className="v2-card" style={{ marginTop: 14 }}>
               <div style={{ fontSize: 14.5, fontWeight: 800, marginBottom: 10 }}>重点帮扶名单</div>
-              <div className="v2-empty" style={{ padding: 18, lineHeight: 1.8 }}>
-                名单口径：未填意向或匹配分偏低的学生。当前数据积累中——学生使用就业助手后，此处将自动生成需重点关注的名单与建议动作。
-              </div>
+              {(!data.helpList || data.helpList.length === 0) ? (
+                <div className="v2-empty" style={{ padding: 18, lineHeight: 1.8 }}>
+                  口径：{data.helpRule || '已使用就业助手、最高匹配分 < 60，或使用后未填意向的学生'}。
+                  当前已填就业意向 {data.intentTotal ?? 0} 人、已生成推荐 {data.recTotal ?? 0} 次
+                  {data.usedNoIntent ? `、使用后未填意向 ${data.usedNoIntent} 人` : ''}，暂无需重点关注的学生。
+                </div>
+              ) : (
+                <div className="v2t-tbl-wrap">
+                  <table>
+                    <thead><tr><th>学号</th><th>最高匹配分</th><th>推荐次数</th><th>最近推荐</th></tr></thead>
+                    <tbody>
+                      {data.helpList.map((s) => (
+                        <tr key={s.studentNo}>
+                          <td>{s.studentNo}</td>
+                          <td><span className="v2-tag amber">{s.topScore}</span></td>
+                          <td>{s.recCount}</td>
+                          <td style={{ color: 'var(--p-t4)' }}>{String(s.lastAt || '').slice(0, 10)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </>
         )}

@@ -19,8 +19,8 @@ export function simulateGate(agent, { user, perms = [], scope = 'college', resol
   const chat = resolved && resolved.byKey ? resolved.byKey.chat : null;
   if (chat && chat.enabled === false) return { ok: false, reason: '该功能暂未开放' };
   const gate = chat ? (chat.gate || 'guest') : 'login';
-  const permKey = chat ? (chat.permKey || null) : null;
-  if (gate === 'perm' && permKey && !perms.includes(permKey)) {
+  const keys = chat ? [chat.permKey, ...(chat.anyPerms || [])].filter(Boolean) : ['chat.college'];
+  if ((gate === 'perm' || gate === 'login') && keys.length && !keys.some((k) => perms.includes(k))) {
     return { ok: false, reason: '无权限' };
   }
 
@@ -47,4 +47,25 @@ export function chipsOf(agents = []) {
     if (name && !out.includes(name)) out.push(name);
   }
   return out;
+}
+
+/**
+ * 该智能体对当前用户是否「可见/可用」（与 launch 数据范围预检、simulateGate 同口径）：
+ *  - 无学院归属（collegeId=null）的通用智能体 → 可见；
+ *  - 院属/全校智能体（collegeId!=null，含 111/114 的 collegeId=0「全校」）：
+ *    scope=all 全可见；scope=college 仅同学院可见；scope=none 全不可见。
+ *  - 游客（user=null）不在这里拦截（桌面端 GuestGate / 企微端点击时登录门处理），保持原样可见。
+ */
+export function canUseAgent(agent, { user, scope = 'college' } = {}) {
+  if (!agent) return false;
+  if (!user) return true;
+  if (agent.collegeId == null) return true;
+  if (scope === 'none') return false;
+  return scope === 'all' || agent.collegeId === user.collegeId;
+}
+
+/** 过滤出当前用户可见的智能体列表（无权限的锡锡导员不下发到广场/移动端/首页入口） */
+export function visibleAgentsFor(agents = [], { user, scope = 'college' } = {}) {
+  if (!user) return agents;
+  return agents.filter((a) => canUseAgent(a, { user, scope }));
 }

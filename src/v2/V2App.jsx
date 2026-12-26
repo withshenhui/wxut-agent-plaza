@@ -11,6 +11,7 @@ import { InsightHome, FundingWorkbench, NoDataScope } from './V2Insight.jsx';
 import { SceneWorkbench } from './V2Scene.jsx';
 import V2Teacher from './V2Teacher.jsx';
 import V2Knowledge from './V2Knowledge.jsx';
+import V2Capability from './V2Capability.jsx';
 import V2MyAgents from './V2MyAgents.jsx';
 import { EmploymentWorkbench, EmploymentIntentCard, EmploymentJobCards, StudentProfileCard } from './V2Employment.jsx';
 import { IndustryNewsCards } from './V2Industry.jsx';
@@ -142,6 +143,12 @@ export const NAV_DEFAULTS = FEATURE_DEFAULTS.nav.map((n) => ({ key: n.key, label
  *  游客（无 user）始终放行浏览，仅在受控动作被触发时提示登录（保持既有行为）。 */
 function gateCheck(feature, { user, perms, requireLogin, setLoginPrompt, setPermPrompt }) {
   if (!feature || feature.enabled === false) { setPermPrompt('该功能暂未开放'); return false; }
+  // 角色白名单（如能力广场 roles:['admin']）：未登录或角色不在列表内一律拒绝
+  const roles = Array.isArray(feature.roles) ? feature.roles.filter(Boolean) : [];
+  if (roles.length && (!user || !roles.includes(user.role))) {
+    setPermPrompt('该功能未对您的账号开放，如需使用请联系管理员（dcc@wxut.edu.cn）');
+    return false;
+  }
   const { gate, permKey } = needOf(feature);
   if (gate === 'login' && !requireLogin()) { setLoginPrompt('该功能需要登录后使用'); return false; }
   const permKeys = [permKey, ...(feature.anyPerms || [])].filter(Boolean);
@@ -180,7 +187,7 @@ export function useSiteConfig() {
   return site;
 }
 
-export function TopNav({ page, onNav, user, guest, onLogin, onLogout, perms, kbBadge, resolved }) {
+export function TopNav({ page, onNav, user, guest, onLogin, onLogout, perms, resolved }) {
   const site = useSiteConfig();
   // footOnly 外链（如 AI教学工作台）只挂页脚导航，不进顶栏
   const NAVS = resolved === undefined ? [] : renderNavs(resolved, { user, perms }).filter((n) => !n.footOnly);
@@ -200,7 +207,6 @@ export function TopNav({ page, onNav, user, guest, onLogin, onLogout, perms, kbB
             href={n.key === 'plaza' ? '#/' : `#/${n.key}`}
             onClick={(e) => { e.preventDefault(); onNav(n.key); }}>
             {n.label}{n.isNew && <span className="chip-new">NEW</span>}
-            {n.key === 'kb' && kbBadge > 0 && <span className="v2-nav-badge" />}
           </a>
         ))}
       </div>
@@ -254,10 +260,11 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide, showDev = tru
            { key: 'sizheng', label: '思政大模型', href: '/v2/oneapi/' },
            { key: 'teacherwork', label: 'AI 教学工作台', href: '/v2/#/teacher' }].filter((e) => !footNavs.some((n) => n.key === e.key))]
     : [];
+  const showAdminCol = canAdminConsole && footAdmin.length > 0;
   return (
     <footer className="v2-site-foot">
       <div className="v2-foot-inner">
-        <div className="v2-foot-grid">
+        <div className={`v2-foot-grid${showAdminCol ? ' has-admin' : ''}`}>
           <div className="v2-foot-brand">
             <div className="row">
               <img src={site.logo} alt="校徽" />
@@ -286,6 +293,7 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide, showDev = tru
             <div className="lnk" onClick={() => onNav('campus')}>数智化校园建设规划</div>
             <div className="lnk" onClick={() => window.open('/v2/guide', '_blank')}>平台操作指南（完整图文版）</div>
             <div className="lnk" onClick={() => onNav('guide')}>操作指南</div>
+            {user && <div className="lnk" onClick={() => { window.location.hash = '#/cap/guide'; window.scrollTo(0, 0); }}>MCP 接入指南</div>}
             <div className="lnk" onClick={() => window.open('/feedback?source=web', '_blank')}>意见反馈</div>
             <div className="lnk" onClick={() => onNav('about')}>关于我们</div>
           </div>
@@ -295,11 +303,15 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide, showDev = tru
             {showDev && <div className="lnk" onClick={() => (onDevGuide ? onDevGuide() : onNav('dev'))}>上架广场指引</div>}
             <div className="lnk" onClick={() => onNav('kb')}>知识库（文档问答）</div>
             {showAdmin && <div className="lnk" onClick={() => { window.location.hash = '#/admin/login'; window.scrollTo(0, 0); }}>AI中台管理后台</div>}
-            {canAdminConsole && footAdmin.length > 0 && <div className="h" style={{ marginTop: 14 }}>管理入口</div>}
-            {footAdmin.map((n) => (
-              <div className="lnk" key={'adm-' + n.key} onClick={() => window.open(n.href, '_blank')}>{n.label}</div>
-            ))}
           </div>
+          {showAdminCol && (
+            <div className="v2-foot-col v2-foot-col-admin">
+              <div className="h">管理入口</div>
+              {footAdmin.map((n) => (
+                <div className="lnk" key={'adm-' + n.key} onClick={() => window.open(n.href, '_blank')}>{n.label}</div>
+              ))}
+            </div>
+          )}
           <div className="v2-foot-col">
             <div className="h">联系我们</div>
             <div className="lnk" style={{ cursor: 'default' }}>信息化与数据服务中心</div>
@@ -487,7 +499,7 @@ function Hero({ agents, onChat, onSearch, q, collegeTotal }) {
 }
 
 /* ============ 广场 ============ */
-function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, cat = '全部', onCat, showDev = true, collegeTotal }) {
+function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, cat = '全部', onCat, showTeacher = false, collegeTotal }) {
   const [showTop, setShowTop] = useState(false);
   useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 400);
@@ -523,14 +535,14 @@ function Plaza({ agents, cats, q, setQ, onChat, onNav, toast, cat = '全部', on
         </button>
       )}
       <div className="v2-body">
-        {showDev && (
+        {showTeacher && (
           <div className="v2-dev-banner">
-            <div className="ic"><Icon name="code" size={22} /></div>
+            <div className="ic"><Icon name="clipboard" size={22} /></div>
             <div className="bd">
-              <div className="t">智能体开发平台 <span className="tg">开发者</span></div>
-              <div className="d">可视化编排开发你自己的智能体 —— 创建应用、配置提示词与知识库、调试预览，审核通过后可上架到智能体广场供全校使用。使用学校统一身份认证登录。</div>
+              <div className="t">AI 教师工作台 <span className="tg">教师</span></div>
+              <div className="d">智能填报、行业动态与教师常用工具一站直达 —— 常用表单在线填写，行业资讯与实践案例随时查阅，让日常教学事务更省心。</div>
             </div>
-            <button className="v2-btn" style={{ height: 38, padding: '0 20px', flexShrink: 0 }} onClick={() => onNav('dev')}>了解更多 →</button>
+            <button className="v2-btn" style={{ height: 38, padding: '0 20px', flexShrink: 0 }} onClick={() => onNav('teacher')}>进入工作台 →</button>
           </div>
         )}
         <div className="v2-cat-chips">
@@ -1127,7 +1139,7 @@ function DevGuide({ onClose, toast }) {
     { no: '04', t: '编排与配置', ic: 'code', body: [
       ['提示词（Prompt）', '在「编排」页编写系统提示词，定义智能体的角色、回答边界与语气。这是效果的根基，建议写清"你是谁/服务谁/怎么答/不答什么"。'],
       ['接入模型', '平台默认模型为后台统一配置（当前生效模型见「模型服务」），无需自行申请密钥；高级场景可联系中心调整。'],
-      ['挂载知识库', '「上下文」→ 添加知识库：上传课件/制度文件等（支持 Word/DOCX、TXT、Markdown；暂不支持 PDF），平台自动分段向量化，让智能体基于你的资料回答。'],
+      ['挂载知识库', '「上下文」→ 添加知识库：上传课件/制度文件等（支持 PDF、Word/DOCX、TXT、Markdown），平台自动分段向量化，让智能体基于你的资料回答。'],
       ['添加工具', '如需查询学校数据，可联系中心接入 MCP 查询服务（如学院学生数据 query-xxx 系列）。'],
     ]},
     { no: '05', t: '调试与预览', ic: 'search', body: [
@@ -2003,10 +2015,13 @@ export default function V2App() {
   const [teacherStep, setTeacherStep] = useState(null); // 智能填报：地址栏中的当前步骤
   const [teacherRecords, setTeacherRecords] = useState(null); // 智能填报：我的填报记录页（#/teacher/form/{模板id}/records）
   const [insightTab, setInsightTab] = useState('overview'); // 数据洞察：总览/工作台 tab
-  const [kbBadge, setKbBadge] = useState(0);   // 知识库：后台处理完成未读提示（红点）
   const [resolved, setResolved] = useState(undefined); // 前台功能注册表（undefined=加载中）：导航/守卫唯一来源
   // 智能体开发平台对无 dev.entry 的账号完全不可见：导航/首页横幅/页脚/指南入口隐藏，直链静默回首页
   const canDev = !!user && hasPerm('dev.entry') && (!resolved || resolved.byKey?.dev?.enabled !== false);
+  // 能力广场一期仅平台管理员可见可用：角色 admin + cap.access + 功能未停用（游客/普通用户完全不可见）
+  const canCap = !!user && user.role === 'admin' && hasPerm('cap.access') && (!resolved || resolved.byKey?.cap?.enabled !== false);
+  // 首页横幅面向普通教师：teacher.form 为普通教师默认权限（校领导/学院管理员/管理员同样默认开通）
+  const canTeacher = !!user && hasPerm('teacher.form') && (!resolved || resolved.byKey?.teacher?.enabled !== false);
   // 锡锡导员随数据范围可见：无权限的（他院/全校锡锡）不下发到广场与移动端；首页学院数仍按平台全量口径
   const visibleAgents = useMemo(() => visibleAgentsFor(agents, { user, scope: dataScope || 'college' }), [agents, user, dataScope]);
   const collegeTotal = useMemo(() => agents.filter((a) => a.categoryKey === 'college').length, [agents]);
@@ -2115,7 +2130,6 @@ export default function V2App() {
             } else if (file && file.status === 'failed') {
               toast(`《${meta.name}》处理失败：${file.errorMsg || '未知原因'}`);
             }
-            if (pageRef.current !== 'kb') setKbBadge((n) => n + 1);
           } catch { /* 忽略单次查询失败 */ }
         }
         tracked = new Map(items.map((x) => [x.fileId, { kbId: x.kbId, name: x.name }]));
@@ -2127,9 +2141,6 @@ export default function V2App() {
     timer = setTimeout(tick, 6000);
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [user, toast]);
-
-  // 进入知识库频道 → 清掉完成红点
-  useEffect(() => { if (page === 'kb') setKbBadge(0); }, [page]);
 
   // 前台功能注册表（sys_config `v2.features`，公开可读）：导航与守卫的唯一来源。
   // 解析失败/空配置 → resolveFeatures(null) 回退代码默认（FEATURE_DEFAULTS）。
@@ -2193,6 +2204,22 @@ export default function V2App() {
       navigate('/', { replace: true });
       return;
     }
+    // 插件广场仅管理员可见；操作指南（#/cap/guide）向所有已登录教师开放（个人令牌自助接入）
+    const capGuidePath = p === 'cap' && segs[1] === 'guide' && !!user;
+    if (p === 'cap' && !canCap && !capGuidePath) {
+      setPage('plaza');
+      setWorkbench(null);
+      setTeacherWizard(false);
+      navigate('/', { replace: true });
+      return;
+    }
+    if (capGuidePath && !canCap) {
+      setPage('cap');
+      setWorkbench(null);
+      setTeacherWizard(false);
+      setModelsRadar(false);
+      return;
+    }
     const ctx = { user, perms: (user && user.perms) || [], requireLogin, setLoginPrompt, setPermPrompt };
     // 数据洞察子工作台直链：游客停在频道首页；已登录先校验频道权限，再校验子工作台权限
     if (p === 'insight' && ['funding', 'safety', 'academic', 'mental', 'employment'].includes(segs[1])) {
@@ -2221,8 +2248,8 @@ export default function V2App() {
     setModelsRadar(p === 'models' && segs[1] === 'radar');
     setWorkbench(null);
     if (wantDevGuide) { setPage('dev'); setShowGuide(true); return; }
-    setPage(['plaza', 'models', 'insight', 'teacher', 'dev', 'kb', 'myagents', 'campus', 'guide', 'about', 'dataset'].includes(p) ? p : 'plaza');
-  }, [location.pathname, agents, visibleAgents, user, dataScope, navigate, resolved, loading, canDev]);
+    setPage(['plaza', 'cap', 'models', 'insight', 'teacher', 'dev', 'kb', 'myagents', 'campus', 'guide', 'about', 'dataset'].includes(p) ? p : 'plaza');
+  }, [location.pathname, agents, visibleAgents, user, dataScope, navigate, resolved, loading, canDev, canCap]);
 
   // 路由切换后回到页面顶部（SPA 默认会保留滚动位置）；并禁用浏览器自动滚动恢复，避免前进/后退回到旧位置
   useEffect(() => { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; }, []);
@@ -2280,12 +2307,13 @@ export default function V2App() {
   // 页面/频道守卫：统一走功能注册表 gateCheck（游客放行浏览，登录后按 gate/权限拦截）
   const guardNav = useCallback((p) => {
     if (p === 'dev' && !canDev) return; // 无 dev.entry 不可见
+    if (p === 'cap' && !canCap) return; // 能力广场仅管理员可见
     if (resolved !== undefined) {
       const ctx = { user, perms: (user && user.perms) || [], requireLogin, setLoginPrompt, setPermPrompt };
       if (!gateCheck(featureByKey(resolved, p), ctx)) return;
     }
     nav(p);
-  }, [nav, resolved, user, requireLogin, canDev]);
+  }, [nav, resolved, user, requireLogin, canDev, canCap]);
 
   // 进入智能体开发平台：dev.entry 门禁 + 中台 SSO 入口签票 → 91 Dify 免密登录
   const enterDevPlatform = useCallback(() => {
@@ -2351,11 +2379,11 @@ export default function V2App() {
 
   return (
     <>
-      <TopNav page={page} onNav={guardNav} user={user} guest={guest} onLogin={casLogin} onLogout={logout} perms={user?.perms} kbBadge={kbBadge} resolved={resolved} />
+      <TopNav page={page} onNav={guardNav} user={user} guest={guest} onLogin={casLogin} onLogout={logout} perms={user?.perms} resolved={resolved} />
       {loadErr && <div className="v2-body"><div className="v2-empty">实时数据加载失败：{loadErr}</div></div>}
       {page === 'plaza' && (agents.length === 0 && !loadErr
         ? <div className="v2-body" style={{ paddingTop: 120 }}><XixiLoading text="锡锡正在为您准备广场…" /></div>
-        : <Plaza agents={visibleAgents} cats={cats} q={q} setQ={setQ} onChat={launch} onNav={guardNav} toast={toast} cat={plazaCatLabel} onCat={onPlazaCat} showDev={canDev} collegeTotal={collegeTotal} />)}
+        : <Plaza agents={visibleAgents} cats={cats} q={q} setQ={setQ} onChat={launch} onNav={guardNav} toast={toast} cat={plazaCatLabel} onCat={onPlazaCat} showTeacher={canTeacher} collegeTotal={collegeTotal} />)}
       {page === 'models' && (modelsRadar
         ? <ModelRadar onBack={() => nav('models')} />
         : <Models toast={toast} onRadar={() => navigate('/models/radar')} />)}
@@ -2400,6 +2428,7 @@ export default function V2App() {
           onNav={nav} />
       )}
       {['campus', 'guide', 'about'].includes(page) && <SimplePage kind={page} showDev={canDev} />}
+      {page === 'cap' && (canCap || !!user) && <V2Capability toast={toast} admin={canCap} />}
       {page === 'kb' && <V2Knowledge user={user} requireLogin={requireLogin} toast={toast} />}
       {page === 'myagents' && <V2MyAgents user={user} toast={toast} />}
       {page === 'dataset' && <DataWorkshop toast={toast} user={user} resolved={resolved} onNeedLogin={setLoginPrompt} />}

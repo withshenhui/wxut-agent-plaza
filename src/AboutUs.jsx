@@ -159,7 +159,7 @@ export default function AboutUs() {
               <h3 className="about-quote__t" style={{ marginBottom: 20 }}>信息化与数据服务中心</h3>
               <div className="about-kv">
                 <div className="about-kv__r"><i>电话</i><b>0510-85916000</b></div>
-                <div className="about-kv__r"><i>邮箱</i><a href="mailto:dcc@wxit.edu.cn">dcc@wxit.edu.cn</a></div>
+                <div className="about-kv__r"><i>邮箱</i><a href="mailto:dcc@wxut.edu.cn">dcc@wxut.edu.cn</a></div>
                 <div className="about-kv__r"><i>地址</i><b>无锡职业技术大学行政楼 4 楼</b></div>
               </div>
             </div>
