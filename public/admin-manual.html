@@ -157,11 +157,13 @@
     <a href="#jobs">数据抓取</a>
     <a href="#usage">用量统计</a>
     <a href="#conversations">对话管理</a>
+    <a href="#search">全局搜索</a>
+    <a href="#batch">批量操作</a>
     <div class="grp">附录</div>
     <a href="#faq">常见问题与注意事项</a>
     <div class="meta">
-      版本：v1.0<br />
-      日期：2026-12-25<br />
+      版本：v1.1<br />
+      日期：2026-12-26<br />
       后台入口：<a href="https://aicenter.wxut.edu.cn/v2/#/admin/login" target="_blank" rel="noopener">/v2/#/admin/login</a>
     </div>
   </aside>
@@ -240,7 +242,9 @@
           <tr><td>客户端管理</td><td class="mono">#/admin/clients</td><td class="mono">admin.file</td></tr>
           <tr><td>企微仿真</td><td class="mono">#/admin/simulator</td><td class="mono">admin.user</td></tr>
           <tr><td>敏感词</td><td class="mono">#/admin/sensitive</td><td class="mono">admin.config</td></tr>
-          <tr><td rowspan="9">系统设置</td><td>基础配置</td><td class="mono">#/admin/basic</td><td class="mono">admin.config</td></tr>
+          <tr><td rowspan="11">系统设置</td><td>全局搜索</td><td class="mono">#/admin/search</td><td class="mono">admin.dashboard</td></tr>
+          <tr><td>批量操作</td><td class="mono">#/admin/batch</td><td class="mono">admin.config</td></tr>
+          <tr><td>基础配置</td><td class="mono">#/admin/basic</td><td class="mono">admin.config</td></tr>
           <tr><td>配置备份</td><td class="mono">#/admin/backup</td><td class="mono">admin.config</td></tr>
           <tr><td>文件管理</td><td class="mono">#/admin/files</td><td class="mono">admin.file</td></tr>
           <tr><td>操作日志</td><td class="mono">#/admin/logs</td><td class="mono">admin.log</td></tr>
@@ -697,8 +701,30 @@
     </ol>
     <div class="callout warn"><span class="t">隐私提醒</span>对话内容可能包含师生个人信息，请仅在授权范围内查看，不要截图或转发。</div>
 
+    <!-- search -->
+    <h2 id="search"><span class="no">29</span>全局搜索<span class="perm">admin.dashboard</span></h2>
+    <p class="sec-lead">跨智能体、模型、用户、知识库、敏感词与能力条目的一次性关键词搜索，用于快速定位要管理的对象（每类最多返回 5 条）。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 全局搜索」。</li>
+      <li>输入关键词（如学院名、模型名、姓名/工号），回车或点击「搜索」。</li>
+      <li>结果按类型分组展示，显示名称、说明与 ID；点击分组右上角「去 XX 管理 →」可跳到对应管理页继续操作。</li>
+    </ol>
+    <div class="callout"><span class="t">说明</span>搜索只做定位，不直接修改数据；涉及修改请跳转到对应管理页。</div>
+
+    <!-- batch -->
+    <h2 id="batch"><span class="no">30</span>批量操作<span class="perm">admin.config</span></h2>
+    <p class="sec-lead">按域（智能体 / 模型 / 用户 / 敏感词）勾选多条记录后批量上架/下架、启用/停用、推荐或删除；删除需二次确认，全部操作写入操作日志（方法 ADMIN-BATCH）。</p>
+    <ol class="steps">
+      <li>点击左侧「系统设置 → 批量操作」，用顶部按钮切换到目标域（默认智能体）。</li>
+      <li>勾选要操作的行（表头复选框可全选/取消全选），工具栏显示已选数量。</li>
+      <li>点击对应批量按钮：智能体支持上架/下架/推荐/取消推荐/删除；模型与用户支持启用/停用；敏感词支持启用/停用/删除。</li>
+      <li>删除类操作会弹出确认框，确认后执行；用户批量停用会自动跳过当前登录管理员，防止误停自己。</li>
+      <li>操作完成后列表自动刷新；如需逐条精细调整，点击右上角「前往 XX 管理 →」。</li>
+    </ol>
+    <div class="callout warn"><span class="t">谨慎操作</span>批量删除不可恢复（智能体可在回收站恢复）；建议先用「下架/停用」观察影响，再决定是否删除。</div>
+
     <!-- faq -->
-    <h2 id="faq"><span class="no">29</span>常见问题与注意事项</h2>
+    <h2 id="faq"><span class="no">31</span>常见问题与注意事项</h2>
     <h3>Q1：登录后左侧菜单比手册少？</h3>
     <p>当前账号未获授对应菜单权限。超级管理员可在「用户与权限 → 用户管理」为该账号调整角色或单独勾选后台权限；或在「角色权限」中调整角色默认。直接输入无权限的 <code>#/admin/...</code> 地址也会被自动跳到第一个有权页面。</p>
     <h3>Q2：修改前台功能 / 基础配置后前台没变化？</h3>
@@ -715,7 +741,7 @@
     <p>先查看页面是否有提示信息（如权限不足、服务未连接、无数据）；「算力服务器」4 个页面、日志类页面、对话管理、服务健康为只读，属正常设计。若接口异常，请到「基础配置」或「服务健康」查看依赖服务状态并联系运维。</p>
 
     <footer class="doc-foot">
-      锡职大 AI 中台（V2）管理后台操作手册 · v1.0 · 2026-12-25<br />
+      锡职大 AI 中台（V2）管理后台操作手册 · v1.1 · 2026-12-26<br />
       后台入口：<a href="https://aicenter.wxut.edu.cn/v2/#/admin/login" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/#/admin/login</a>　｜　前台入口：<a href="https://aicenter.wxut.edu.cn/v2/" target="_blank" rel="noopener">https://aicenter.wxut.edu.cn/v2/</a><br />
       本手册按后台菜单结构逐页整理；全部截图取自线上当前版本（2026-12-25），具体界面以线上最新版本为准。
     </footer>

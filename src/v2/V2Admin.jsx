@@ -15,7 +15,7 @@ import ClientAdmin from './V2ClientAdmin.jsx';
 import * as fileApi from '../api/file';
 import * as configApi from '../api/config';
 import FeaturesAdmin, { RoleMatrix } from './V2FeaturesAdmin.jsx';
-import { KbAdminPage, OaSyncPage, HealthPage, LoginLogsPage, JobsPage, SensitivePage, UsagePage, GpuOverviewPage, GpuModelsPage, GpuUsagePage, GpuLogsPage } from './AdminConsole.jsx';
+import { KbAdminPage, OaSyncPage, HealthPage, LoginLogsPage, JobsPage, SensitivePage, UsagePage, GpuOverviewPage, GpuModelsPage, GpuUsagePage, GpuLogsPage, GlobalSearchPage, BatchOpsPage } from './AdminConsole.jsx';
 import { FEATURE_DEFAULTS } from './featureConfig.js';
 import ConversationAdmin from './ConversationAdmin.jsx';
 import QualityAdmin from './QualityAdmin.jsx';
@@ -58,6 +58,8 @@ const MENU_TREE = [
     { key: 'sensitive', icon: 'warn', label: '敏感词' },
   ] },
   { id: 'settings', icon: 'gear', label: '系统设置', children: [
+    { key: 'search', icon: 'search', label: '全局搜索' },
+    { key: 'batch', icon: 'clipboard', label: '批量操作' },
     { key: 'basic', icon: 'gear', label: '基础配置' },
     { key: 'backup', icon: 'doclog', label: '配置备份' },
     { key: 'files', icon: 'folder', label: '文件管理' },
@@ -76,6 +78,7 @@ const TITLES = {
   simulator: '企微仿真', conversations: '对话管理', quality: '运营与质量', roles: '角色权限', recycle: '回收站', backup: '配置备份',
   kbadmin: '知识库管理', oasyncing: '制度同步', sensitive: '敏感词与内容安全', health: '服务健康', jobs: '数据抓取', usage: '用量统计', loginlogs: '登录日志',
   gpu: '一体机', gpumodels: '一体机模型', gpusage: '一体机用量', gpulogs: '调用概览',
+  search: '全局搜索', batch: '批量操作',
 };
 
 const ROUTE_KEYS = Object.keys(TITLES);
@@ -91,6 +94,7 @@ const MENU_PERM = {
   simulator: 'admin.user', sensitive: 'admin.config',
   basic: 'admin.config', backup: 'admin.config', files: 'admin.file', logs: 'admin.log', loginlogs: 'admin.log',
   health: 'admin.config', jobs: 'admin.config', usage: 'admin.dashboard', conversations: 'admin.log',
+  search: 'admin.dashboard', batch: 'admin.config',
 };
 
 /* 图标网格选择器：智能体用图标库，模型用供应商 logo */
@@ -317,6 +321,8 @@ export default function V2Admin({ user, onLogout }) {
           {page === 'logs' && <LogsAdmin />}
           {page === 'conversations' && <ConversationAdmin toast={toast} />}
           {page === 'quality' && <QualityAdmin toast={toast} />}
+          {page === 'search' && <GlobalSearchPage toast={toast} go={go} />}
+          {page === 'batch' && <BatchOpsPage toast={toast} go={go} />}
         </div>
       </div>
     </div>

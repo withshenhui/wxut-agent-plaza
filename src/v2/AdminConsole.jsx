@@ -1315,3 +1315,190 @@ export function OaSyncPage({ toast }) {
     )}
   </>);
 }
+
+/* ================= 全局搜索（跨智能体/模型/用户/知识库/敏感词/能力） ================= */
+const SEARCH_TYPE_META = {
+  agent: { label: '智能体', page: 'agents', icon: 'spark' },
+  model: { label: '模型', page: 'models', icon: 'chip' },
+  user: { label: '用户', page: 'users', icon: 'users' },
+  kb: { label: '知识库', page: 'kbadmin', icon: 'book' },
+  sensitive: { label: '敏感词', page: 'sensitive', icon: 'warn' },
+  cap: { label: '能力', page: null, icon: 'cap' },
+};
+
+export function GlobalSearchPage({ toast, go }) {
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (kw) => {
+    const word = (kw != null ? kw : q).trim();
+    if (!word) return;
+    setBusy(true);
+    try { setRes(await aj('GET', '/admin/search?q=' + encodeURIComponent(word))); }
+    catch (e) { toast('搜索失败：' + e.message); }
+    finally { setBusy(false); }
+  };
+  const groups = {};
+  (res || []).forEach((h) => { (groups[h.type] = groups[h.type] || []).push(h); });
+  return (<>
+    <Head title="全局搜索" sub="跨智能体、模型、用户、知识库、敏感词与能力条目（每类最多 5 条）" />
+    <div className="v2-card" style={{ marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <input className="v2-search" style={{ flex: 1, minWidth: 260 }} value={q} autoFocus
+          placeholder="输入关键词，如：机械 / deepseek / 张小艾 / 制度"
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') run(); }} />
+        <button className="v2-btn" onClick={() => run()} disabled={busy || !q.trim()}>{busy ? '搜索中…' : '搜索'}</button>
+        {res != null && <button className="v2-btn ghost" onClick={() => { setRes(null); setQ(''); }}>清空</button>}
+      </div>
+    </div>
+    {res != null && !res.length && <div className="v2-card" style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--p-t4)' }}>没有匹配「{q}」的结果</div>}
+    {Object.keys(groups).map((t) => {
+      const meta = SEARCH_TYPE_META[t] || { label: t, page: null, icon: 'search' };
+      return (
+        <div className="v2-card" key={t} style={{ marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <Icon name={meta.icon} size={15} />
+            <span style={{ fontWeight: 600 }}>{meta.label}</span>
+            <span className="v2-tag">{groups[t].length}</span>
+            {meta.page && <button className="v2-link" style={{ marginLeft: 'auto' }} onClick={() => go && go(meta.page)}>去{meta.label}管理 →</button>}
+          </div>
+          <div className="v2-tbl-wrap">
+            <table className="v2-table">
+              <thead><tr><th>名称</th><th>说明</th><th style={{ width: 90 }}>ID</th></tr></thead>
+              <tbody>
+                {groups[t].map((h) => (
+                  <tr key={t + '-' + h.id}>
+                    <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{h.title}</td>
+                    <td style={{ color: 'var(--p-t3)', maxWidth: 460, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.sub || '—'}</td>
+                    <td style={{ color: 'var(--p-t4)' }}>{h.id}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    })}
+  </>);
+}
+
+/* ================= 批量操作（智能体/模型/用户/敏感词） ================= */
+const BATCH_SCOPES = [
+  { key: 'agents', label: '智能体', icon: 'spark', permNote: 'admin.agent' },
+  { key: 'models', label: '模型', icon: 'chip', permNote: 'admin.model' },
+  { key: 'users', label: '用户', icon: 'users', permNote: 'admin.user' },
+  { key: 'sensitive', label: '敏感词', icon: 'warn', permNote: 'admin.config' },
+];
+
+export function BatchOpsPage({ toast, go }) {
+  const [scope, setScope] = useState('agents');
+  const [list, setList] = useState(null);
+  const [sel, setSel] = useState(new Set());
+  const [busy, setBusy] = useState(false);
+  const load = async (sc) => {
+    setList(null); setSel(new Set());
+    try {
+      if (sc === 'agents') {
+        const d = await aj('GET', '/agents?page=1&size=200&include_disabled=1&admin_view=1');
+        setList((d && d.records) || []);
+      } else if (sc === 'models') {
+        const d = await aj('GET', '/models?page=1&size=200');
+        setList((d && d.records) || []);
+      } else if (sc === 'users') {
+        const d = await aj('GET', '/users?page=1&size=200');
+        setList((d && d.records) || []);
+      } else {
+        setList(await aj('GET', '/admin/sensitive-words'));
+      }
+    } catch (e) { setList([]); toast('加载失败：' + e.message); }
+  };
+  useEffect(() => { load(scope); }, [scope]);
+  const toggle = (id) => setSel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSel((p) => {
+    if (p.size === (list || []).length) return new Set();
+    return new Set((list || []).map((x) => x.id));
+  });
+  const act = async (action, danger) => {
+    if (!sel.size) return toast('请先勾选要操作的行');
+    const ids = [...sel];
+    if (danger) {
+      const ok = await confirmDialog({ title: '批量删除', text: `确认删除选中的 ${ids.length} 项？删除后不可恢复。`, okText: '删除', danger: true });
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      const path = scope === 'sensitive' ? '/admin/batch/sensitive-words' : '/admin/batch/' + scope;
+      const r = await aj('POST', path, { ids, action });
+      const skipped = (r && r.skipped && r.skipped.length) ? `，跳过当前管理员 ${r.skipped.length} 人` : '';
+      toast(`已完成：成功 ${r.affected ?? 0} 项${skipped}`);
+      load(scope);
+    } catch (e) { toast('操作失败：' + e.message); }
+    finally { setBusy(false); }
+  };
+  const statusCell = (x) => {
+    if (scope === 'agents') return x.status === 1 ? <span className="v2-tag green">上架</span> : <span className="v2-tag red">下架</span>;
+    if (scope === 'models') return x.status === 1 ? <span className="v2-tag green">启用</span> : <span className="v2-tag red">停用</span>;
+    if (scope === 'users') return x.status === 1 ? <span className="v2-tag green">正常</span> : <span className="v2-tag red">停用</span>;
+    return x.enabled === 1 ? <span className="v2-tag green">启用</span> : <span className="v2-tag gray">停用</span>;
+  };
+  const nameCell = (x) => scope === 'users'
+    ? `${x.nickname || x.username}（${x.username}）`
+    : (x.name || x.word || '');
+  const subCell = (x) => {
+    if (scope === 'agents') return x.description || '';
+    if (scope === 'models') return x.provider || '';
+    if (scope === 'users') return `角色 ${x.role || '—'} · ${x.email || ''}`;
+    return x.category || '';
+  };
+  const actions = {
+    agents: [['enable', '批量上架', false], ['disable', '批量下架', false], ['recommend', '批量推荐', false], ['unrecommend', '取消推荐', false], ['delete', '批量删除', true]],
+    models: [['enable', '批量启用', false], ['disable', '批量停用', false]],
+    users: [['enable', '批量启用', false], ['disable', '批量停用', false]],
+    sensitive: [['enable', '批量启用', false], ['disable', '批量停用', false], ['delete', '批量删除', true]],
+  }[scope] || [];
+  const scopePage = { agents: 'agents', models: 'models', users: 'users', sensitive: 'sensitive' }[scope];
+  return (<>
+    <Head title="批量操作" sub="按域勾选后批量上架/下架、启停、推荐或删除；删除需二次确认，操作写入日志"
+      right={<button className="v2-btn ghost" onClick={() => go && go(scopePage)}>前往{BATCH_SCOPES.find((s) => s.key === scope)?.label}管理 →</button>} />
+    <div className="v2-card" style={{ marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {BATCH_SCOPES.map((s) => (
+          <button key={s.key} className={`v2-btn${scope === s.key ? '' : ' ghost'}`} onClick={() => setScope(s.key)}>
+            <Icon name={s.icon} size={14} style={{ marginRight: 6 }} />{s.label}
+          </button>
+        ))}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ color: 'var(--p-t3)', fontSize: 13 }}>已选 <b style={{ color: 'var(--aink)' }}>{sel.size}</b> / {list ? list.length : '—'}</span>
+          {actions.map(([a, label, danger]) => (
+            <button key={a} className={`v2-btn${danger ? ' danger' : ''}`} disabled={busy || !sel.size} onClick={() => act(a, danger)}>{label}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+    <div className="v2-tbl-wrap">
+      <table className="v2-table">
+        <thead><tr>
+          <th style={{ width: 42 }}><input type="checkbox" checked={!!list && !!list.length && sel.size === list.length} onChange={toggleAll} /></th>
+          <th>名称</th><th>说明</th><th style={{ width: 90 }}>状态</th><th style={{ width: 90 }}>ID</th>
+        </tr></thead>
+        <tbody>
+          {(list || []).map((x) => (
+            <tr key={x.id} onClick={() => toggle(x.id)} style={{ cursor: 'pointer' }}>
+              <td><input type="checkbox" checked={sel.has(x.id)} onChange={() => toggle(x.id)} onClick={(e) => e.stopPropagation()} /></td>
+              <td style={{ color: 'var(--aink)', fontWeight: 500 }}>{nameCell(x)}</td>
+              <td style={{ color: 'var(--p-t3)', maxWidth: 420, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subCell(x) || '—'}</td>
+              <td>{statusCell(x)}</td>
+              <td style={{ color: 'var(--p-t4)' }}>{x.id}</td>
+            </tr>
+          ))}
+          {list && !list.length && <tr><td colSpan={5} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无数据</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <div className="v2-notice blue" style={{ marginTop: 14 }}>
+      <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="check" size={15} /></span>
+      <span>说明：智能体「删除」会同时清理标签关联；用户批量停用会自动跳过当前登录管理员；所有批量操作都会记入操作日志（方法 ADMIN-BATCH）。</span>
+    </div>
+  </>);
+}
