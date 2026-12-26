@@ -6,10 +6,11 @@ import { simulateGate, visibleNavKeys, chipsOf, canUseAgent, visibleAgentsFor } 
 
 const resolved = resolveFeatures(null);
 const user = { id: 1, collegeId: 3 };
+const chatPerms = ['plaza.view', 'chat.college'];
 
 test('建设中 → 拦住（不进入）', () => {
   assert.deepEqual(
-    simulateGate({ isBuilding: 1 }, { user, perms: ['plaza.view'], scope: 'all', resolved }),
+    simulateGate({ isBuilding: 1 }, { user, perms: chatPerms, scope: 'all', resolved }),
     { ok: false, reason: '建设中' });
 });
 
@@ -20,28 +21,32 @@ test('未登录 → 需登录', () => {
 });
 
 test('本院智能体 + college 范围 → 放行', () => {
-  const r = simulateGate({ isBuilding: 0, collegeId: 3 }, { user, perms: ['plaza.view'], scope: 'college', resolved });
+  const r = simulateGate({ isBuilding: 0, collegeId: 3 }, { user, perms: chatPerms, scope: 'college', resolved });
   assert.equal(r.ok, true);
 });
 
 test('非本院智能体 + college 范围 → 非本院', () => {
-  const r = simulateGate({ isBuilding: 0, collegeId: 9 }, { user, perms: ['plaza.view'], scope: 'college', resolved });
+  const r = simulateGate({ isBuilding: 0, collegeId: 9 }, { user, perms: chatPerms, scope: 'college', resolved });
   assert.equal(r.ok, false);
   assert.equal(r.reason, '非本院');
 });
 
 test('院属智能体 + all 范围 → 放行', () => {
-  const r = simulateGate({ isBuilding: 0, collegeId: 9 }, { user, perms: ['plaza.view'], scope: 'all', resolved });
+  const r = simulateGate({ isBuilding: 0, collegeId: 9 }, { user, perms: chatPerms, scope: 'all', resolved });
   assert.equal(r.ok, true);
 });
 
 test('通用智能体（无学院归属）→ 放行', () => {
-  const r = simulateGate({ isBuilding: 0, collegeId: null }, { user, perms: [], scope: 'college', resolved });
+  const r = simulateGate({ isBuilding: 0, collegeId: null }, { user, perms: ['chat.college'], scope: 'college', resolved });
   assert.equal(r.ok, true);
 });
 
-test('visibleNavKeys：仅 plaza.view 的登录用户 → 首页/模型服务/知识库', () => {
-  assert.deepEqual(visibleNavKeys(resolved, { user, perms: ['plaza.view'] }), ['plaza', 'models', 'kb']);
+test('visibleNavKeys：仅 plaza.view 的登录用户 → 首页/模型服务（知识库需 kb.use）', () => {
+  assert.deepEqual(visibleNavKeys(resolved, { user, perms: ['plaza.view'] }), ['plaza', 'models']);
+});
+
+test('visibleNavKeys：plaza.view + kb.use 的登录用户 → 首页/模型服务/知识库', () => {
+  assert.deepEqual(visibleNavKeys(resolved, { user, perms: ['plaza.view', 'kb.use'] }), ['plaza', 'models', 'kb']);
 });
 
 test('visibleNavKeys：未登录（游客）不过滤 perm 项', () => {
