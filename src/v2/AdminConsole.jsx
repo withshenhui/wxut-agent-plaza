@@ -1557,8 +1557,8 @@ export function ContentSyncPage({ toast }) {
           <div className="v2-fm-row"><label>同步年份</label><input className="v2-fm-i" value={form.year} maxLength={4} onChange={(e) => setForm({ ...form, year: e.target.value.replace(/[^\d]/g, '') })} placeholder="2026" style={{ maxWidth: 120 }} /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>只同步该自然年的数据（当前口径 2026 年）</span></div>
           <div className="v2-fm-row"><label>同步来源</label>
             <div style={{ display: 'flex', gap: 18, alignItems: 'center', marginTop: 4 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={(form.sources || []).includes('news')} onChange={() => toggleSource('news')} />门户新闻（抓取正文）</label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={(form.sources || []).includes('notice')} onChange={() => toggleSource('notice')} />校内通知（标题索引）</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--p-t2)' }}><input type="checkbox" checked={(form.sources || []).includes('news')} onChange={() => toggleSource('news')} />门户新闻（抓取正文）</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--p-t2)' }}><input type="checkbox" checked={(form.sources || []).includes('notice')} onChange={() => toggleSource('notice')} />校内通知（标题索引）</label>
             </div>
           </div>
           <div className="v2-fm-row"><label>目标知识库</label>
