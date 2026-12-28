@@ -243,7 +243,7 @@ export default function QualityAdmin({ toast: toastProp }) {
       <div className="v2-q-stats">
         <div className="v2-q-stat"><div className="k">对话量</div><div className="v">{summary.chats ?? '—'}</div><div className="s">周期内 RAG 对话总数</div></div>
         <div className="v2-q-stat"><div className="k">未命中率</div><div className="v">{pct(summary.missRate)}</div><div className="s">{summary.misses ?? '—'} 次无检索结果或无引用</div></div>
-        <div className="v2-q-stat"><div className="k">平均时延</div><div className="v">{summary.avgLatency != null ? `${Math.round(summary.avgLatency)} ms` : '—'}</div><div className="s">回答平均耗时</div></div>
+        <div className="v2-q-stat"><div className="k">平均首字时延</div><div className="v">{summary.avgFirstToken != null ? `${Math.round(summary.avgFirstToken)} ms` : '—'}</div><div className="s">{summary.avgFirstToken != null ? '提问到首个正文可见字' : '新对话起采集'} · 总耗时 {summary.avgLatency != null ? `${Math.round(summary.avgLatency)} ms` : '—'}</div></div>
         <div className="v2-q-stat"><div className="k">满意度</div><div className="v">{pct(summary.satisfaction)}</div><div className="s">有帮助 {summary.upCount ?? 0} · 没帮助 {summary.downCount ?? 0}</div></div>
         <div className="v2-q-stat"><div className="k">待处理补充</div><div className="v">{summary.pendingSuggestions ?? 0}</div><div className="s">待采纳/忽略的知识补充任务</div></div>
         <div className="v2-q-stat"><div className="k">AI 办事满意度</div><div className="v">{pct(summary.officeSatisfaction)}</div><div className="s">有帮助 {summary.officeUpCount ?? 0} · 没帮助 {summary.officeDownCount ?? 0} · 待改进 {summary.officePendingFeedback ?? 0}</div></div>
@@ -266,7 +266,7 @@ export default function QualityAdmin({ toast: toastProp }) {
           </div>
           <table className="v2-table">
             <thead>
-              <tr><th>智能体</th><th>对话量</th><th>未命中率</th><th>引用率</th><th>平均时延</th><th>平均字数</th><th>满意度</th><th>累计访问</th><th>最近对话</th></tr>
+              <tr><th>智能体</th><th>对话量</th><th>未命中率</th><th>引用率</th><th>首字时延</th><th>总耗时</th><th>平均字数</th><th>满意度</th><th>累计访问</th><th>最近对话</th></tr>
             </thead>
             <tbody>
               {agentRows.map((a) => (
@@ -278,6 +278,7 @@ export default function QualityAdmin({ toast: toastProp }) {
                   <td className="num">{a.chats ?? 0}</td>
                   <td className="num" style={{ color: (a.missRate || 0) > 0.2 ? '#C66A1A' : undefined }}>{pct(a.missRate)}</td>
                   <td className="num">{pct(a.citeRate)}</td>
+                  <td className="num">{a.avgFirstToken != null ? `${Math.round(a.avgFirstToken)} ms` : '—'}</td>
                   <td className="num">{a.avgLatency != null ? `${Math.round(a.avgLatency)} ms` : '—'}</td>
                   <td className="num">{a.avgChars != null ? Math.round(a.avgChars) : '—'}</td>
                   <td className="num">{a.upCount || a.downCount ? `${a.upCount} / ${a.downCount}` : '—'}</td>
@@ -286,12 +287,12 @@ export default function QualityAdmin({ toast: toastProp }) {
                 </tr>
               ))}
               {!agentRows.length && (
-                <tr><td colSpan={9} style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--p-t4)' }}>{overview === null ? '加载中…' : '该周期内暂无对话记录'}</td></tr>
+                <tr><td colSpan={10} style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--p-t4)' }}>{overview === null ? '加载中…' : '该周期内暂无对话记录'}</td></tr>
               )}
             </tbody>
           </table>
           <div className="v2-tbl-foot">
-            <span>按对话量倒序 · 满意度列展示 有帮助 / 没帮助 次数</span>
+            <span>按对话量倒序 · 首字时延=提问到首个正文可见字（新对话起采集） · 满意度列展示 有帮助 / 没帮助 次数</span>
             <Pager page={agentPage} total={agentTotal} size={10} onPage={setAgentPage} />
           </div>
         </div>
@@ -376,7 +377,7 @@ export default function QualityAdmin({ toast: toastProp }) {
             <button className="v2-btn ghost" onClick={() => { setLogQ(''); setLogAgent(''); setLogMissOnly(''); setLogPage(1); setLogApplied({ q: '', agentId: '', missOnly: '' }); }}>重置</button>
           </div>
           <table className="v2-table">
-            <thead><tr><th>时间</th><th>用户</th><th>智能体</th><th>问题</th><th>命中/引用</th><th>时延</th><th>状态</th><th>反馈</th></tr></thead>
+            <thead><tr><th>时间</th><th>用户</th><th>智能体</th><th>问题</th><th>命中/引用</th><th>时延（首字 / 总）</th><th>状态</th><th>反馈</th></tr></thead>
             <tbody>
               {((logs && logs.records) || []).map((l) => (
                 <tr key={l.id}>
@@ -385,7 +386,7 @@ export default function QualityAdmin({ toast: toastProp }) {
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--p-t2)' }}>{l.agentName || '—'}</td>
                   <td style={{ whiteSpace: 'normal', maxWidth: 300, color: 'var(--aink)' }}>{l.question}</td>
                   <td className="num">{l.hitCount ?? 0} / {l.citationCount ?? 0}</td>
-                  <td className="num">{l.latencyMs != null ? `${l.latencyMs} ms` : '—'}</td>
+                  <td className="num" style={{ whiteSpace: 'nowrap' }}>{l.firstTokenMs != null ? `${l.firstTokenMs}` : '—'} / {l.latencyMs != null ? `${l.latencyMs}` : '—'} ms</td>
                   <td>
                     {l.status === 'ok' && <span className="v2-tag ok">正常</span>}
                     {l.status === 'no_hit' && <span className="v2-tag mid">未命中</span>}
@@ -401,7 +402,7 @@ export default function QualityAdmin({ toast: toastProp }) {
             </tbody>
           </table>
           <div className="v2-tbl-foot">
-            <span>按时间倒序 · 仅记录知识库 RAG 智能体对话</span>
+            <span>按时间倒序 · 仅记录知识库 RAG 智能体对话 · 时延列为 首字时延 / 总耗时，首字时延仅新对话起有值</span>
             <Pager page={logPage} total={(logs && logs.total) || 0} size={PAGE_SIZE} onPage={setLogPage} />
           </div>
         </div>
