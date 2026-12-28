@@ -15,7 +15,7 @@ import ClientAdmin from './V2ClientAdmin.jsx';
 import * as fileApi from '../api/file';
 import * as configApi from '../api/config';
 import FeaturesAdmin, { RoleMatrix } from './V2FeaturesAdmin.jsx';
-import { KbAdminPage, OaSyncPage, HealthPage, LoginLogsPage, JobsPage, SensitivePage, UsagePage, GpuOverviewPage, GpuModelsPage, GpuUsagePage, GpuLogsPage, GlobalSearchPage, BatchOpsPage } from './AdminConsole.jsx';
+import { KbAdminPage, OaSyncPage, ContentSyncPage, HealthPage, LoginLogsPage, JobsPage, SensitivePage, UsagePage, GpuOverviewPage, GpuModelsPage, GpuUsagePage, GpuLogsPage, GlobalSearchPage, BatchOpsPage } from './AdminConsole.jsx';
 import { FEATURE_DEFAULTS } from './featureConfig.js';
 import ConversationAdmin from './ConversationAdmin.jsx';
 import QualityAdmin from './QualityAdmin.jsx';
@@ -50,6 +50,7 @@ const MENU_TREE = [
   { id: 'content', icon: 'send', label: '内容运营', children: [
     { key: 'kbadmin', icon: 'book', label: '知识库管理' },
     { key: 'oasyncing', icon: 'doclog', label: '制度同步' },
+    { key: 'contentsync', icon: 'download', label: '内容同步' },
     { key: 'xixi', icon: 'headset', label: '锡锡导员管理' },
     { key: 'quality', icon: 'chart', label: '运营与质量' },
     { key: 'feedback', icon: 'send', label: '意见反馈' },
@@ -76,7 +77,7 @@ const TITLES = {
   users: '用户管理', feedback: '意见反馈', xixi: '锡锡导员管理', llm: '大模型配置', basic: '基础配置',
   clients: '客户端管理', files: '文件管理', logs: '操作日志', features: '前台功能管理',
   simulator: '企微仿真', conversations: '对话管理', quality: '运营与质量', roles: '角色权限', recycle: '回收站', backup: '配置备份',
-  kbadmin: '知识库管理', oasyncing: '制度同步', sensitive: '敏感词与内容安全', health: '服务健康', jobs: '数据抓取', usage: '用量统计', loginlogs: '登录日志',
+  kbadmin: '知识库管理', oasyncing: '制度同步', contentsync: '内容同步', sensitive: '敏感词与内容安全', health: '服务健康', jobs: '数据抓取', usage: '用量统计', loginlogs: '登录日志',
   gpu: '一体机', gpumodels: '一体机模型', gpusage: '一体机用量', gpulogs: '调用概览',
   search: '全局搜索', batch: '批量操作',
 };
@@ -90,7 +91,7 @@ const MENU_PERM = {
   models: 'admin.model', llm: 'admin.config', llmprice: 'admin.model',
   gpu: 'admin.config', gpumodels: 'admin.config', gpusage: 'admin.config', gpulogs: 'admin.config',
   users: 'admin.user', roles: 'admin.user', features: 'admin.user',
-  kbadmin: 'kb.manage', oasyncing: 'kb.manage', xixi: 'admin.xixi', quality: 'admin.quality', feedback: 'admin.dashboard', clients: 'admin.file',
+  kbadmin: 'kb.manage', oasyncing: 'kb.manage', contentsync: 'kb.manage', xixi: 'admin.xixi', quality: 'admin.quality', feedback: 'admin.dashboard', clients: 'admin.file',
   simulator: 'admin.user', sensitive: 'admin.config',
   basic: 'admin.config', backup: 'admin.config', files: 'admin.file', logs: 'admin.log', loginlogs: 'admin.log',
   health: 'admin.config', jobs: 'admin.config', usage: 'admin.dashboard', conversations: 'admin.log',
@@ -306,6 +307,7 @@ export default function V2Admin({ user, onLogout }) {
           {page === 'recycle' && <RecycleBin toast={toast} />}
           {page === 'kbadmin' && <KbAdminPage toast={toast} />}
           {page === 'oasyncing' && <OaSyncPage toast={toast} />}
+          {page === 'contentsync' && <ContentSyncPage toast={toast} />}
           {page === 'health' && <HealthPage toast={toast} />}
           {page === 'loginlogs' && <LoginLogsPage toast={toast} />}
           {page === 'jobs' && <JobsPage toast={toast} />}

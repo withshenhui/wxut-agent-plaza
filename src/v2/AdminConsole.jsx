@@ -1316,6 +1316,303 @@ export function OaSyncPage({ toast }) {
   </>);
 }
 
+/* ================= 内容同步（门户新闻 / 校内通知 2026 → 知识助手） ================= */
+const CS_STATE_TAG = { done: ['ok', '已入库'], failed: ['off', '失败'] };
+const CS_RUN_STATUS = { running: ['blue', '运行中'], success: ['ok', '成功'], partial: ['mid', '部分失败'], failed: ['off', '失败'] };
+const CS_TRIGGER = { manual: '手动', schedule: '定时', preview: '预演' };
+const CS_JOB = { all: '全部来源', news: '门户新闻', notice: '校内通知' };
+
+export function ContentSyncPage({ toast }) {
+  const [st, setSt] = useState(null);
+  const [form, setForm] = useState({ enabled: false, cron: '0 0 3 * * ?', year: '2026', sources: ['news', 'notice'] });
+  const [tab, setTab] = useState('docs');
+  const [docs, setDocs] = useState(null);
+  const [page, setPage] = useState(1);
+  const [jobFilter, setJobFilter] = useState('all');
+  const [stateFilter, setStateFilter] = useState('all');
+  const [keyword, setKeyword] = useState('');
+  const [q, setQ] = useState('');
+  const [logs, setLogs] = useState([]);
+  const [busy, setBusy] = useState('');
+  const [testRes, setTestRes] = useState(null);
+  const [detailRun, setDetailRun] = useState(null);
+  const loadedRef = React.useRef(false);
+  const timerRef = React.useRef(null);
+  const curRef = React.useRef({ tab, page, jobFilter, stateFilter, q });
+  curRef.current = { tab, page, jobFilter, stateFilter, q };
+
+  const applyStatus = (s, force) => {
+    setSt(s);
+    if (s && (force || !loadedRef.current)) {
+      loadedRef.current = true;
+      setForm({ enabled: !!s.enabled, cron: s.cron || '0 0 3 * * ?', year: s.year || '2026', sources: Array.isArray(s.sources) && s.sources.length ? s.sources : ['news', 'notice'] });
+    }
+  };
+  const loadStatus = () => aj('GET', '/admin/content-sync/status').then((s) => applyStatus(s, false)).catch((e) => { if (!loadedRef.current) { loadedRef.current = true; toast('加载失败：' + e.message); } });
+  const loadDocs = (pg, jf, sf, kw) => {
+    const p = pg == null ? curRef.current.page : pg;
+    const j = jf == null ? curRef.current.jobFilter : jf;
+    const s = sf == null ? curRef.current.stateFilter : sf;
+    const k = kw == null ? curRef.current.q : kw;
+    const qs = `page=${p}&size=20&job=${encodeURIComponent(j === 'all' ? '' : j)}&state=${encodeURIComponent(s === 'all' ? '' : s)}&keyword=${encodeURIComponent(k || '')}`;
+    return aj('GET', '/admin/content-sync/docs?' + qs).then((d) => setDocs(d)).catch((e) => { setDocs({ total: 0, records: [] }); toast('台账加载失败：' + e.message); });
+  };
+  const loadLogs = () => aj('GET', '/admin/content-sync/logs').then((l) => setLogs(Array.isArray(l) ? l : [])).catch(() => {});
+  const reloadAll = () => { loadStatus(); loadDocs(); loadLogs(); };
+
+  useEffect(() => { loadStatus(); loadLogs(); }, []);
+  useEffect(() => { if (tab === 'docs') loadDocs(); if (tab === 'runs') loadLogs(); }, [tab, page, jobFilter, stateFilter, q]);
+  useEffect(() => {
+    clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      loadStatus();
+      if (curRef.current.tab === 'docs') loadDocs();
+      if (curRef.current.tab === 'runs') loadLogs();
+    }, 6000);
+    return () => clearInterval(timerRef.current);
+  }, []);
+
+  const saveCfg = async () => {
+    setBusy('save');
+    try {
+      const body = { enabled: !!form.enabled, cron: (form.cron || '').trim(), year: (form.year || '').trim(), sources: form.sources };
+      const s = await aj('POST', '/admin/content-sync/config', body);
+      applyStatus(s, true);
+      toast('同步设置已保存');
+    } catch (e) { toast('保存失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const testConn = async () => {
+    setBusy('test'); setTestRes(null);
+    try {
+      const r = await aj('POST', '/admin/content-sync/test', {});
+      setTestRes(r);
+      toast(r.ok ? '数据源连接成功' : ('连接失败：' + r.message));
+    } catch (e) { toast('测试失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const preview = async () => {
+    setBusy('preview');
+    try {
+      const r = await aj('POST', '/admin/content-sync/preview', { job: 'all' });
+      toast(r.summary || '预演完成');
+      try {
+        const d = r && r.id ? await aj('GET', '/admin/content-sync/logs/' + r.id) : null;
+        setDetailRun(d ? { ...d.run, details: d.details || [] } : { ...r, details: [] });
+      } catch (e2) { setDetailRun({ ...r, details: [] }); }
+      reloadAll();
+    } catch (e) { toast('预演失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const runNow = async () => {
+    if (!(await confirmDialog({ title: '立即同步内容', text: '将从数据中台增量同步 2026 年门户新闻与校内通知到知识库，并挂载到「知识助手」。首次同步校内通知需向量化约 1600 条，可能需要几分钟；期间可离开页面，稍后回来查看进度。确定开始？', okText: '开始同步' }))) return;
+    setBusy('run');
+    try {
+      const r = await aj('POST', '/admin/content-sync/run', { job: 'all' });
+      toast(r.message || '已启动同步');
+      setTab('runs'); loadLogs(); loadStatus();
+    } catch (e) { toast('启动失败：' + e.message); }
+    finally { setBusy(''); }
+  };
+  const openRun = async (r) => {
+    try {
+      const d = await aj('GET', '/admin/content-sync/logs/' + r.id);
+      setDetailRun({ ...d.run, details: d.details || [] });
+    } catch (e) { toast('加载明细失败：' + e.message); }
+  };
+  const toggleSource = (key) => {
+    const cur = form.sources || [];
+    const next = cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key];
+    setForm({ ...form, sources: next });
+  };
+
+  const c = (st && st.counts) || {};
+  const cn = c.news || { total: 0, done: 0, failed: 0 };
+  const ct = c.notice || { total: 0, done: 0, failed: 0 };
+  const nk = (st && st.newsKb) || {};
+  const tk = (st && st.noticeKb) || {};
+  const ag = (st && st.agent) || {};
+  const jobTag = (j) => <span className={'v2-tag ' + (j === 'news' ? 'blue' : 'mid')}>{CS_JOB[j] || j}</span>;
+  const stTag = (s) => { const t = CS_STATE_TAG[s] || ['off', s || '未知']; return <span className={'v2-tag ' + t[0]}>{t[1]}</span>; };
+  const runTag = (s) => { const t = CS_RUN_STATUS[s] || ['off', s || '未知']; return <span className={'v2-tag ' + t[0]}>{t[1]}</span>; };
+
+  return (<>
+    <Head title="内容同步" sub={`数据中台 · 门户新闻 / 校内通知（${(st && st.year) || '2026'} 年）定时入库到知识库并挂载知识助手`}
+      right={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="v2-btn ghost" disabled={!!busy} onClick={testConn}>{busy === 'test' ? '测试中…' : '测试数据源'}</button>
+        <button className="v2-btn ghost" disabled={!!busy || (st && st.running)} onClick={preview}>{busy === 'preview' ? '预演中…' : '预演（不入库）'}</button>
+        <button className="v2-btn" disabled={!!busy || (st && st.running)} onClick={runNow}>{busy === 'run' ? '启动中…' : (st && st.running ? '同步运行中…' : '立即同步')}</button>
+      </div>} />
+
+    {st && st.running && (
+      <div className="v2-notice blue" style={{ marginBottom: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>同步任务正在执行，页面每 6 秒自动刷新；首次同步校内通知需逐条生成向量，请耐心等待。</span></div>
+    )}
+    {testRes && (
+      <div className={`v2-notice ${testRes.ok ? 'blue' : 'warn'}`} style={{ marginBottom: 14 }}>
+        <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+        <span>{testRes.ok ? '数据源正常：' : '连接失败：'}{testRes.message}{testRes.costMs != null ? `（${testRes.costMs} ms）` : ''}</span>
+      </div>
+    )}
+    {st && !tk.exists && (
+      <div className="v2-notice blue" style={{ marginBottom: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>校内通知知识库尚未创建：首次执行同步时会自动创建「{tk.name || ('校内通知库（' + (st.year || '2026') + '）')}」并写入知识块。</span></div>
+    )}
+    {st && ag.id && (!ag.newsBound || !ag.noticeBound) && (
+      <div className="v2-notice warn" style={{ marginBottom: 14 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>「{ag.name || '知识助手'}」（#{ag.id}）尚未绑定全部内容库：同步完成后会自动绑定新闻库与通知库；也可稍后在智能体管理中确认。</span></div>
+    )}
+
+    <div className="v2-kpi-row" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-success)' }} /><div className="lb">门户新闻已入库</div><div className="vl">{fmt(nk.exists ? nk.fileCount : cn.done)}</div><div className="cmp">{nk.name || '校园新闻库'}（#{nk.id || '—'}）· 失败 {fmt(cn.failed)}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--el-primary)' }} /><div className="lb">校内通知已入库</div><div className="vl">{fmt(tk.exists ? tk.fileCount : ct.done)}</div><div className="cmp">{tk.name || '校内通知库'}（#{tk.id || '—'}）· 失败 {fmt(ct.failed)}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-danger)' }} /><div className="lb">失败 / 待重试</div><div className="vl">{fmt((cn.failed || 0) + (ct.failed || 0))}</div><div className="cmp">新闻 {fmt(cn.failed)} · 通知 {fmt(ct.failed)}（下次同步自动重试）</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-secondary)' }} /><div className="lb">上次同步</div><div className="vl" style={{ fontSize: 18 }}>{st && st.lastRun && st.lastRun.finishedAt ? st.lastRun.finishedAt : '—'}</div><div className="cmp">{st && st.lastRun ? `${CS_TRIGGER[st.lastRun.triggerType] || st.lastRun.triggerType} · ${st.lastRun.mode === 'preview' ? '预演' : '同步'} · ${CS_RUN_STATUS[st.lastRun.status] ? CS_RUN_STATUS[st.lastRun.status][1] : st.lastRun.status}` : '尚未运行'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: '#8B5CF6' }} /><div className="lb">下次自动同步</div><div className="vl" style={{ fontSize: 18 }}>{st && st.enabled ? (st.nextRunAt || '—') : '未开启'}</div><div className="cmp">{st && st.enabled ? ('cron ' + st.cron) : '开启开关并保存后生效'}</div></div>
+      <div className="v2-kpi"><span className="bar" style={{ background: 'var(--p-success)' }} /><div className="lb">知识助手挂载</div><div className="vl" style={{ fontSize: 18 }}>{st ? (ag.newsBound && ag.noticeBound ? '已挂载' : '待挂载') : '—'}</div><div className="cmp">{ag.name || '知识助手'}（#{ag.id || '—'}）· 新闻 {ag.newsBound ? '✓' : '待绑'} / 通知 {ag.noticeBound ? '✓' : '待绑'}</div></div>
+    </div>
+
+    <div className="v2-tabs" style={{ marginBottom: 14 }}>
+      <button className={'v2-tab' + (tab === 'docs' ? ' on' : '')} onClick={() => setTab('docs')}>同步台账{docs ? `（${fmt(docs.total)}）` : ''}</button>
+      <button className={'v2-tab' + (tab === 'runs' ? ' on' : '')} onClick={() => setTab('runs')}>运行记录</button>
+      <button className={'v2-tab' + (tab === 'settings' ? ' on' : '')} onClick={() => setTab('settings')}>同步设置</button>
+    </div>
+
+    {tab === 'docs' && (
+      <>
+        <div className="v2-filter-bar" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Select value={jobFilter} onChange={(v) => { setPage(1); setJobFilter(v); }} style={{ width: 130 }}
+            options={[['all', '全部来源'], ['news', '门户新闻'], ['notice', '校内通知']]} />
+          <Select value={stateFilter} onChange={(v) => { setPage(1); setStateFilter(v); }} style={{ width: 130 }}
+            options={[['all', '全部状态'], ['done', '已入库'], ['failed', '失败']]} />
+          <input className="v2-search" value={keyword} onChange={(e) => setKeyword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); setQ(keyword); } }} placeholder="搜索标题关键字" style={{ width: 240 }} />
+          <button className="v2-btn ghost" onClick={() => { setPage(1); setQ(keyword); loadDocs(1, jobFilter, stateFilter, keyword); }}>搜索</button>
+          {(keyword || q) && <button className="v2-btn ghost" onClick={() => { setKeyword(''); setQ(''); setPage(1); loadDocs(1, jobFilter, stateFilter, ''); }}>清空</button>}
+        </div>
+        <div className="v2-tbl-wrap">
+          <table className="v2-table">
+            <thead><tr><th style={{ minWidth: 320 }}>标题</th><th>来源</th><th>栏目 / 分类</th><th>发布日期</th><th>状态</th><th>知识库</th></tr></thead>
+            <tbody>
+              {docs && (docs.records || docs.items || []).map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <div className="oa-doc-title" style={{ color: 'var(--aink)', fontWeight: 500 }} title={d.title}>{d.title || '(无标题)'}</div>
+                    <div className="oa-doc-sub" style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 2 }}>源编号 {d.docId}{d.releaseTime ? ` · ${d.releaseTime}` : ''}</div>
+                    {d.errorMsg && <div className="oa-doc-sub" style={{ fontSize: 11.5, color: 'var(--p-danger)', marginTop: 2 }}>{d.errorMsg}</div>}
+                  </td>
+                  <td>{jobTag(d.job)}</td>
+                  <td>{d.category || '—'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{d.releaseTime || '—'}</td>
+                  <td>{stTag(d.state)}</td>
+                  <td>
+                    {d.kbId ? <a className="v2-link oa-kb-name" href={'#/kb/' + d.kbId}>知识库 #{d.kbId}</a> : <span style={{ color: 'var(--p-t4)' }}>—</span>}
+                    {d.kbFileId && <div style={{ fontSize: 11.5, color: 'var(--p-t4)', marginTop: 2 }}>file #{d.kbFileId}</div>}
+                  </td>
+                </tr>
+              ))}
+              {docs && !(docs.records || docs.items || []).length && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无记录（可先点右上角「预演」或「立即同步」）</td></tr>}
+              {!docs && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>加载中…</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {docs && docs.total > 20 && <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}><Pager page={page} total={docs.total} size={20} onPage={(p) => setPage(p)} /></div>}
+      </>
+    )}
+
+    {tab === 'runs' && (
+      <>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+          <button className="v2-btn ghost" onClick={loadLogs}>刷新记录</button>
+        </div>
+        <div className="v2-tbl-wrap">
+          <table className="v2-table">
+            <thead><tr><th>开始时间</th><th>触发</th><th>来源</th><th>类型</th><th>状态</th><th style={{ textAlign: 'right' }}>扫描</th><th style={{ textAlign: 'right' }}>新增 / 更新</th><th style={{ textAlign: 'right' }}>无变化</th><th style={{ textAlign: 'right' }}>失败</th><th>摘要</th><th>操作</th></tr></thead>
+            <tbody>
+              {logs.map((r) => (
+                <tr key={r.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{r.startedAt || '—'}<div style={{ fontSize: 11.5, color: 'var(--p-t4)' }}>{r.finishedAt ? ('结束 ' + r.finishedAt) : (r.status === 'running' ? '进行中…' : '')}</div></td>
+                  <td>{CS_TRIGGER[r.triggerType] || r.triggerType}</td>
+                  <td>{CS_JOB[r.job] || r.job}</td>
+                  <td>{r.mode === 'preview' ? '预演' : '同步'}</td>
+                  <td>{runTag(r.status)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.totalCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.newCount)} / {fmt(r.updatedCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.unchangedCount)}</td>
+                  <td className="num" style={{ textAlign: 'right' }}>{fmt(r.failedCount)}</td>
+                  <td style={{ fontSize: 12 }}><div className="oa-summary-clamp" title={r.summary || ''}>{r.summary || '—'}</div></td>
+                  <td><button className="v2-link" onClick={() => openRun(r)}>明细</button></td>
+                </tr>
+              ))}
+              {!logs.length && <tr><td colSpan={11} style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--p-t4)' }}>暂无运行记录</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </>
+    )}
+
+    {tab === 'settings' && (
+      <div className="v2-card">
+        <div className="ct">同步设置</div>
+        <div className="cs">改动保存后立即生效；定时任务由后端进程内调度，无需服务器 crontab。</div>
+        <div style={{ marginTop: 14, maxWidth: 720 }}>
+          <div className="v2-fm-row"><label>启用定时同步</label><Switch on={form.enabled} onChange={(v) => setForm({ ...form, enabled: v })} /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>{st && st.enabled ? ('下次：' + (st.nextRunAt || '—')) : '当前未开启'}</span></div>
+          <div className="v2-fm-row"><label>Cron 表达式</label><input className="v2-fm-i" value={form.cron} onChange={(e) => setForm({ ...form, cron: e.target.value })} placeholder="0 0 3 * * ?" style={{ maxWidth: 260 }} /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>Spring 6 段 cron，默认每天 03:00（北京时间）</span></div>
+          <div className="v2-fm-row"><label>同步年份</label><input className="v2-fm-i" value={form.year} maxLength={4} onChange={(e) => setForm({ ...form, year: e.target.value.replace(/[^\d]/g, '') })} placeholder="2026" style={{ maxWidth: 120 }} /><span style={{ fontSize: 11.5, color: 'var(--p-t4)', marginLeft: 10 }}>只同步该自然年的数据（当前口径 2026 年）</span></div>
+          <div className="v2-fm-row"><label>同步来源</label>
+            <div style={{ display: 'flex', gap: 18, alignItems: 'center', marginTop: 4 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={(form.sources || []).includes('news')} onChange={() => toggleSource('news')} />门户新闻（抓取正文）</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={(form.sources || []).includes('notice')} onChange={() => toggleSource('notice')} />校内通知（标题索引）</label>
+            </div>
+          </div>
+          <div className="v2-fm-row"><label>目标知识库</label>
+            <div style={{ fontSize: 12.5, color: 'var(--p-t3)', lineHeight: 1.9 }}>
+              <div>门户新闻 → {nk.name || '校园新闻库'}（#{nk.id || '—'}）{nk.exists ? ` · ${fmt(nk.fileCount)} 文件 / ${fmt(nk.chunkCount)} 知识块` : ' · 尚未创建'}</div>
+              <div>校内通知 → {tk.name || '校内通知库'}（#{tk.id || '—'}）{tk.exists ? ` · ${fmt(tk.fileCount)} 文件 / ${fmt(tk.chunkCount)} 知识块` : ' · 首次同步自动创建'}</div>
+            </div>
+          </div>
+          <div className="v2-fm-row"><label>挂载智能体</label>
+            <div style={{ fontSize: 12.5, color: 'var(--p-t3)', lineHeight: 1.9 }}>
+              <div>{ag.name || '知识助手'}（#{ag.id || '—'}）· 当前绑定知识库：{ag.kbIds || '—'}</div>
+              <div>同步完成后自动确保新闻库与通知库已加入该智能体的知识库列表</div>
+            </div>
+          </div>
+          <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
+            <button className="v2-btn" disabled={!!busy} onClick={saveCfg}>{busy === 'save' ? '保存中…' : '保存设置'}</button>
+            <button className="v2-btn ghost" disabled={!!busy} onClick={testConn}>{busy === 'test' ? '测试中…' : '测试数据源'}</button>
+          </div>
+        </div>
+        <div className="v2-notice blue" style={{ marginTop: 18 }}>
+          <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span>
+          <span>
+            数据来源：数据中台 81 PG <code>usr_data.t_wzqxt_xydtxw</code>（2026 门户新闻，按发布时间区间过滤，抓取原文正文）；<code>usr_data.t_xtbg_wdxxb</code>（校内通知，栏目 13/14/15、状态 1/2，按标题 + 发布部门 + 发布日期 + OA 原文链接建立标题索引，数据库视图无正文）。增量规则：按源文档 id 跟踪台账，内容指纹未变化则跳过；新增/变化时重写该篇 md 文件并重建 raw 向量知识块。既有的 1000 篇门户新闻文件会自动识别补登记，不重复向量化。每次同步完成后重算知识库统计、刷新检索缓存，并自动绑定到知识助手（agent 133）。
+          </span>
+        </div>
+      </div>
+    )}
+
+    {detailRun && (
+      <Modal title={`运行明细 #${detailRun.id || ''} · ${detailRun.mode === 'preview' ? '预演' : '同步'}`} width={980} onClose={() => setDetailRun(null)}
+        footer={<button className="v2-btn ghost" onClick={() => setDetailRun(null)}>关闭</button>}>
+        <div className="v2-notice blue" style={{ marginBottom: 12 }}><span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="info" size={15} /></span><span>{detailRun.summary || '—'}</span></div>
+        <div className="v2-tbl-wrap" style={{ maxHeight: 460, overflow: 'auto' }}>
+          <table className="v2-table">
+            <thead><tr><th>来源</th><th>标题</th><th>日期</th><th>动作</th><th>说明</th></tr></thead>
+            <tbody>
+              {(detailRun.details || []).map((x, i) => (
+                <tr key={i}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{CS_JOB[x.job] || x.job || '—'}</td>
+                  <td className="oa-run-doc"><div className="oa-run-doc-title">{x.title || '—'}{x.docId ? <span style={{ color: 'var(--p-t4)', fontSize: 11.5 }}> · {x.docId}</span> : null}</div></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{x.releaseTime || '—'}</td>
+                  <td>{x.action === 'new' ? '新增' : (x.action === 'updated' ? '更新' : (x.action === 'failed' ? '失败' : (x.action || '—')))}</td>
+                  <td style={{ fontSize: 12, color: x.action === 'failed' ? 'var(--p-danger)' : 'var(--p-t3)' }}>{x.message || '—'}</td>
+                </tr>
+              ))}
+              {(!detailRun.details || !detailRun.details.length) && <tr><td colSpan={5} style={{ textAlign: 'center', padding: '28px', color: 'var(--p-t4)' }}>无明细（无变化项不逐条列出）</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+    )}
+  </>);
+}
+
 /* ================= 全局搜索（跨智能体/模型/用户/知识库/敏感词/能力） ================= */
 const SEARCH_TYPE_META = {
   agent: { label: '智能体', page: 'agents', icon: 'spark' },
