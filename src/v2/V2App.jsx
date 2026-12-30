@@ -250,7 +250,7 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide, showDev = tru
   // 「平台服务」与顶栏同源：由功能注册表动态渲染（标签/顺序/显隐一致），不写死
   const footNavs = resolved === undefined ? [] : renderNavs(resolved, { user, perms: (user && user.perms) || [] });
   // 管理入口：工厂孪生/运行大屏/3D校园全景/XixiBuddy/思政大模型/教学工作台等，仅管理员可见（老板 2026-12-25 指定）
-  const ADMIN_FOOT_KEYS = ['factory', 'campus3d', 'dashboard', 'xixibuddy', 'sizheng', 'teacher', 'teacherwork'];
+  const ADMIN_FOOT_KEYS = ['factory', 'campus3d', 'dashboard', 'xixibuddy', 'sizheng', 'teacher', 'teacherwork', 'djsz', 'omc'];
   const footPublic = footNavs.filter((n) => !ADMIN_FOOT_KEYS.includes(n.key) && !n.adminOnly);
   const footAdmin = canAdminConsole
     ? [...footNavs.filter((n) => ADMIN_FOOT_KEYS.includes(n.key) || n.adminOnly),
@@ -291,9 +291,7 @@ export function Footer({ onNav, toast, resolved, user, onDevGuide, showDev = tru
           <div className="v2-foot-col">
             <div className="h">了解平台</div>
             <div className="lnk" onClick={() => onNav('campus')}>数智化校园建设规划</div>
-            <div className="lnk" onClick={() => window.open('/v2/guide', '_blank')}>平台操作指南（完整图文版）</div>
-            <div className="lnk" onClick={() => onNav('guide')}>操作指南</div>
-            {user && <div className="lnk" onClick={() => { window.location.hash = '#/cap/guide'; window.scrollTo(0, 0); }}>MCP 接入指南</div>}
+            <div className="lnk" onClick={() => window.open('/v2/guide#quickstart', '_blank')}>平台操作指南（完整图文版）</div>
             <div className="lnk" onClick={() => window.open('/feedback?source=web', '_blank')}>意见反馈</div>
             <div className="lnk" onClick={() => onNav('about')}>关于我们</div>
           </div>
@@ -2189,6 +2187,8 @@ export default function V2App() {
     setChatAgent(null);
     const segs = location.pathname.replace(/^\/+/, '').split('/');
     const p = segs[0] || 'plaza';
+    // 旧「操作指南」枢纽（#/guide）已下线：统一跳转到唯一完整图文指南 /v2/guide#quickstart
+    if (p === 'guide') { window.location.replace('/v2/guide#quickstart'); return; }
     // 首页分类 tab 路由化：#/plaza/{categoryKey}（收藏/刷新/前进后退可还原所选分类）
     if (p === 'plaza') setPlazaCatKey(segs[1] || '');
     // 开发平台·操作指南路由化（#/dev/guide）：可分享/前进后退；离开则关闭
@@ -2204,20 +2204,12 @@ export default function V2App() {
       navigate('/', { replace: true });
       return;
     }
-    // 插件广场仅管理员可见；操作指南（#/cap/guide）向所有已登录教师开放（个人令牌自助接入）
-    const capGuidePath = p === 'cap' && segs[1] === 'guide' && !!user;
-    if (p === 'cap' && !canCap && !capGuidePath) {
+    // 插件广场及其操作指南（#/cap/guide）仅管理员可见，普通用户直链静默回首页
+    if (p === 'cap' && !canCap) {
       setPage('plaza');
       setWorkbench(null);
       setTeacherWizard(false);
       navigate('/', { replace: true });
-      return;
-    }
-    if (capGuidePath && !canCap) {
-      setPage('cap');
-      setWorkbench(null);
-      setTeacherWizard(false);
-      setModelsRadar(false);
       return;
     }
     const ctx = { user, perms: (user && user.perms) || [], requireLogin, setLoginPrompt, setPermPrompt };
@@ -2428,7 +2420,7 @@ export default function V2App() {
           onNav={nav} />
       )}
       {['campus', 'guide', 'about'].includes(page) && <SimplePage kind={page} showDev={canDev} />}
-      {page === 'cap' && (canCap || !!user) && <V2Capability toast={toast} admin={canCap} />}
+      {page === 'cap' && canCap && <V2Capability toast={toast} admin />}
       {page === 'kb' && <V2Knowledge user={user} requireLogin={requireLogin} toast={toast} />}
       {page === 'myagents' && <V2MyAgents user={user} toast={toast} />}
       {page === 'dataset' && <DataWorkshop toast={toast} user={user} resolved={resolved} onNeedLogin={setLoginPrompt} />}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 // 与 V1 完全一致的后端接口地址（request.js 同源相对路径策略）
 const API_BASE = import.meta.env.PROD ? '/agent-plaza/api/v1' : '/api/v1';
@@ -325,6 +325,7 @@ export default function V2Admin({ user, onLogout }) {
           {page === 'quality' && <QualityAdmin toast={toast} />}
           {page === 'search' && <GlobalSearchPage toast={toast} go={go} />}
           {page === 'batch' && <BatchOpsPage toast={toast} go={go} />}
+          <OpsAgent />
         </div>
       </div>
     </div>
@@ -2334,6 +2335,80 @@ function LogsAdmin() {
           <Pager page={page} total={list.total ?? 0} size={20} onPage={setPage} />
         </div>
       </div>
+    </>
+  );
+}
+
+/* ================= 运营智能体（右下角悬浮对话，管理后台全能助手） ================= */
+function OpsAgent() {
+  const [open, setOpen] = useState(false);
+  const [msgs, setMsgs] = useState(() => [{
+    role: 'assistant',
+    content: '你好，我是管理后台的运营智能体。可以帮你查询和执行后台管理操作：上下架智能体、调排序、设推荐、改用户角色与权限、改配置（功能开关/每日额度）、敏感词、知识库审核、反馈处理等。删除和批量修改我会先和你确认。',
+  }]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => { const el = boxRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs, busy, open]);
+  const send = async (text) => {
+    const content = String(text != null ? text : input).trim();
+    if (!content || busy) return;
+    const history = [...msgs, { role: 'user', content }];
+    setMsgs(history); setInput(''); setBusy(true);
+    try {
+      const tk = localStorage.getItem('admin_token') || localStorage.getItem('user_token') || '';
+      const r = await fetch(API_BASE + '/admin/ops/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk },
+        body: JSON.stringify({ messages: history.slice(-12).map((m) => ({ role: m.role, content: m.content })) }),
+      });
+      const j = await r.json().catch(() => ({ code: 500, message: '响应非 JSON' }));
+      if (j.code !== 200) throw new Error(j.message || ('HTTP ' + r.status));
+      const d = j.data || {};
+      setMsgs((p) => [...p, { role: 'assistant', content: d.reply || '（无返回）', actions: d.actions || [] }]);
+    } catch (e) {
+      setMsgs((p) => [...p, { role: 'assistant', content: '调用失败：' + e.message }]);
+    } finally { setBusy(false); }
+  };
+  const chips = ['看下平台概况', '查一下今天的对话量', '列出所有智能体分类'];
+  return (
+    <>
+      {open && (
+        <div style={{ position: 'fixed', right: 24, bottom: 88, width: 400, maxWidth: 'calc(100vw - 32px)', height: 560, maxHeight: '70vh', background: '#fff', border: '1px solid #E7ECF3', borderRadius: 16, boxShadow: '0 24px 70px rgba(15,23,42,.18)', zIndex: 9999, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', background: 'linear-gradient(135deg, #1E3A8A, #4A6CF7)', color: '#fff' }}>
+            <Icon name="robot" size={18} />
+            <div style={{ fontWeight: 600, fontSize: 14 }}>运营智能体</div>
+            <div style={{ fontSize: 12, opacity: .8 }}>管理后台全能助手</div>
+            <button className="v2-btn ghost" style={{ marginLeft: 'auto', color: '#fff', borderColor: 'rgba(255,255,255,.4)' }} onClick={() => setOpen(false)}>收起</button>
+          </div>
+          <div ref={boxRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, background: '#F6F8FB' }}>
+            {msgs.map((m, i) => (
+              <div key={i} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%', background: m.role === 'user' ? '#4A6CF7' : '#fff', color: m.role === 'user' ? '#fff' : '#1F2937', borderRadius: 12, padding: '8px 12px', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word', boxShadow: '0 1px 4px rgba(15,23,42,.06)' }}>
+                {m.content}
+                {m.actions && m.actions.length > 0 && (
+                  <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #E7ECF3', fontSize: 11.5, color: '#94A3B8' }}>
+                    {m.actions.map((a, k) => (<div key={k}>· {a.tool} {a.args && Object.keys(a.args).length ? JSON.stringify(a.args) : ''}</div>))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {busy && <div style={{ alignSelf: 'flex-start', fontSize: 12.5, color: '#94A3B8' }}>正在思考并执行工具…</div>}
+          </div>
+          <div style={{ display: 'flex', gap: 6, padding: '8px 10px', flexWrap: 'wrap', borderTop: '1px solid #E7ECF3' }}>
+            {chips.map((c) => (<button key={c} className="v2-btn ghost" style={{ fontSize: 12, padding: '3px 8px' }} onClick={() => send(c)} disabled={busy}>{c}</button>))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, padding: '10px 12px', borderTop: '1px solid #E7ECF3' }}>
+            <input className="v2-fm-i" style={{ flex: 1 }} value={input} placeholder="例如：把「XX智能体」设为推荐并排到第一"
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} disabled={busy} />
+            <button className="v2-btn" onClick={() => send()} disabled={busy || !input.trim()}>发送</button>
+          </div>
+        </div>
+      )}
+      <button onClick={() => setOpen((v) => !v)} title="运营智能体"
+        style={{ position: 'fixed', right: 24, bottom: 24, width: 52, height: 52, borderRadius: '50%', border: 'none', cursor: 'pointer', zIndex: 9999, background: 'linear-gradient(135deg, #1E3A8A, #4A6CF7)', color: '#fff', boxShadow: '0 10px 30px rgba(74,108,247,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {open ? <span style={{ fontSize: 24, lineHeight: 1 }}>×</span> : <Icon name="robot" size={24} />}
+      </button>
     </>
   );
 }
