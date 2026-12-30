@@ -2445,10 +2445,12 @@ function OpsAgent() {
             onClick={() => send()} disabled={busy || !input.trim()}>发送</button>
         </div>
       </div>
-      <button onClick={() => setOpen((v) => !v)} title="运营智能体"
-        style={{ position: 'fixed', right: 24, bottom: 24, width: 52, height: 52, borderRadius: '50%', border: 'none', cursor: 'pointer', zIndex: 9999, background: 'linear-gradient(135deg, #1E3A8A, #4A6CF7)', color: '#fff', boxShadow: '0 10px 30px rgba(74,108,247,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        {open ? <span style={{ fontSize: 24, lineHeight: 1 }}>×</span> : <Icon name="robot" size={24} />}
-      </button>
+      {!open && (
+        <button onClick={() => setOpen(true)} title="运营智能体"
+          style={{ position: 'fixed', right: 24, bottom: 24, width: 52, height: 52, borderRadius: '50%', border: 'none', cursor: 'pointer', zIndex: 9999, background: 'linear-gradient(135deg, #1E3A8A, #4A6CF7)', color: '#fff', boxShadow: '0 10px 30px rgba(74,108,247,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="robot" size={24} />
+        </button>
+      )}
     </>
   );
 }
