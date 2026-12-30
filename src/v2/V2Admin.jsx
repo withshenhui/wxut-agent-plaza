@@ -2340,6 +2340,80 @@ function LogsAdmin() {
 }
 
 /* ================= 运营智能体（右下角悬浮对话，管理后台全能助手） ================= */
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function inlineMd(s) {
+  let x = escapeHtml(s);
+  x = x.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  x = x.replace(/`([^`]+)`/g, '<code style="background:#F1F5F9;border-radius:4px;padding:1px 5px;font-size:12px">$1</code>');
+  return x;
+}
+function mdBlocks(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c) || c === '')) rows.push(cells);
+        i++;
+      }
+      out.push({ type: 'table', rows });
+      continue;
+    }
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*]\s+/, '')); i++; }
+      out.push({ type: 'ul', items });
+      continue;
+    }
+    if (/^\s*\d+[.、]\s*/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+[.、]\s*/.test(lines[i])) { items.push(lines[i].replace(/^\s*\d+[.、]\s*/, '')); i++; }
+      out.push({ type: 'ol', items });
+      continue;
+    }
+    out.push({ type: 'p', text: line });
+    i++;
+  }
+  return out;
+}
+function MdView({ text }) {
+  const cellStyle = { border: '1px solid #E3E9F2', padding: '4px 8px', verticalAlign: 'top' };
+  return (
+    <>
+      {mdBlocks(text).map((b, i) => {
+        if (b.type === 'table') return (
+          <table key={i} style={{ width: '100%', borderCollapse: 'collapse', margin: '4px 0', fontSize: 12.5 }}><tbody>
+            {b.rows.map((r, ri) => (
+              <tr key={ri} style={ri === 0 ? { background: '#F1F5F9', fontWeight: 600 } : undefined}>
+                {r.map((c, ci) => (<td key={ci} style={cellStyle} dangerouslySetInnerHTML={{ __html: inlineMd(c) }} />))}
+              </tr>
+            ))}
+          </tbody></table>
+        );
+        if (b.type === 'ul') return (
+          <ul key={i} style={{ margin: '2px 0', paddingLeft: 18 }}>
+            {b.items.map((it, ii) => (<li key={ii} dangerouslySetInnerHTML={{ __html: inlineMd(it) }} />))}
+          </ul>
+        );
+        if (b.type === 'ol') return (
+          <ol key={i} style={{ margin: '2px 0', paddingLeft: 18 }}>
+            {b.items.map((it, ii) => (<li key={ii} dangerouslySetInnerHTML={{ __html: inlineMd(it) }} />))}
+          </ol>
+        );
+        const heading = /^#{1,5}\s/.test(b.text);
+        return <div key={i} style={heading ? { fontWeight: 600, margin: '4px 0 2px' } : undefined}
+          dangerouslySetInnerHTML={{ __html: inlineMd(b.text.replace(/^#{1,5}\s/, '')) }} />;
+      })}
+    </>
+  );
+}
 function OpsAgent() {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState(() => [{
@@ -2349,7 +2423,9 @@ function OpsAgent() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const boxRef = useRef(null);
+  const inputRef = useRef(null);
   useEffect(() => { const el = boxRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs, busy, open]);
+  useEffect(() => { if (open) setTimeout(() => { if (inputRef.current) inputRef.current.focus(); }, 120); }, [open]);
   const send = async (text) => {
     const content = String(text != null ? text : input).trim();
     if (!content || busy) return;
@@ -2367,41 +2443,55 @@ function OpsAgent() {
       const d = j.data || {};
       setMsgs((p) => [...p, { role: 'assistant', content: d.reply || '（无返回）', actions: d.actions || [] }]);
     } catch (e) {
-      setMsgs((p) => [...p, { role: 'assistant', content: '调用失败：' + e.message }]);
+      setMsgs((p) => [...p, { role: 'assistant', content: '调用失败：' + e.message, error: true }]);
     } finally { setBusy(false); }
   };
   const chips = ['看下平台概况', '查一下今天的对话量', '列出所有智能体分类'];
+  const chipStyle = { fontSize: 12, padding: '3px 10px', borderRadius: 999, border: '1px solid #E3E9F2', background: '#fff', color: '#475569', cursor: 'pointer', whiteSpace: 'nowrap' };
   return (
     <>
       {open && (
-        <div style={{ position: 'fixed', right: 24, bottom: 88, width: 400, maxWidth: 'calc(100vw - 32px)', height: 560, maxHeight: '70vh', background: '#fff', border: '1px solid #E7ECF3', borderRadius: 16, boxShadow: '0 24px 70px rgba(15,23,42,.18)', zIndex: 9999, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', background: 'linear-gradient(135deg, #1E3A8A, #4A6CF7)', color: '#fff' }}>
+        <div style={{ position: 'fixed', right: 24, bottom: 88, width: 400, maxWidth: 'calc(100vw - 32px)', height: 560, maxHeight: 'calc(100vh - 130px)', background: '#fff', border: '1px solid #E7ECF3', borderRadius: 16, boxShadow: '0 24px 70px rgba(15,23,42,.18)', zIndex: 9999, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', background: 'linear-gradient(135deg, #1E3A8A, #4A6CF7)', color: '#fff', flexShrink: 0 }}>
             <Icon name="robot" size={18} />
             <div style={{ fontWeight: 600, fontSize: 14 }}>运营智能体</div>
             <div style={{ fontSize: 12, opacity: .8 }}>管理后台全能助手</div>
-            <button className="v2-btn ghost" style={{ marginLeft: 'auto', color: '#fff', borderColor: 'rgba(255,255,255,.4)' }} onClick={() => setOpen(false)}>收起</button>
+            <button onClick={() => setOpen(false)}
+              style={{ marginLeft: 'auto', background: 'rgba(255,255,255,.16)', border: 'none', color: '#fff', fontSize: 12, padding: '4px 12px', borderRadius: 8, cursor: 'pointer', whiteSpace: 'nowrap' }}
+              onMouseOver={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,.28)'; }}
+              onMouseOut={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,.16)'; }}>收起</button>
           </div>
           <div ref={boxRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, background: '#F6F8FB' }}>
             {msgs.map((m, i) => (
-              <div key={i} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%', background: m.role === 'user' ? '#4A6CF7' : '#fff', color: m.role === 'user' ? '#fff' : '#1F2937', borderRadius: 12, padding: '8px 12px', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word', boxShadow: '0 1px 4px rgba(15,23,42,.06)' }}>
-                {m.content}
+              <div key={i} style={m.role === 'user'
+                ? { alignSelf: 'flex-end', maxWidth: '88%', background: '#4A6CF7', color: '#fff', borderRadius: 12, padding: '8px 12px', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }
+                : { alignSelf: 'flex-start', maxWidth: '94%', background: m.error ? '#FEF2F2' : '#fff', border: m.error ? '1px solid #FECACA' : '1px solid #EDF1F6', color: m.error ? '#B91C1C' : '#1F2937', borderRadius: 12, padding: '8px 12px', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                {m.role === 'user' ? m.content : <MdView text={m.content} />}
                 {m.actions && m.actions.length > 0 && (
-                  <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #E7ECF3', fontSize: 11.5, color: '#94A3B8' }}>
-                    {m.actions.map((a, k) => (<div key={k}>· {a.tool} {a.args && Object.keys(a.args).length ? JSON.stringify(a.args) : ''}</div>))}
+                  <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #E3E9F2', fontSize: 11.5, color: '#94A3B8' }}>
+                    {m.actions.map((a, k) => (<div key={k}>· {a.tool} {a.args && Object.keys(a.args).length ? JSON.stringify(a.args).slice(0, 110) : ''}</div>))}
                   </div>
                 )}
               </div>
             ))}
-            {busy && <div style={{ alignSelf: 'flex-start', fontSize: 12.5, color: '#94A3B8' }}>正在思考并执行工具…</div>}
+            {busy && (
+              <div style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: '1px solid #EDF1F6', borderRadius: 12, padding: '8px 12px', fontSize: 12.5, color: '#94A3B8' }}>
+                <Icon name="robot" size={14} /> 正在思考并执行工具…
+              </div>
+            )}
           </div>
-          <div style={{ display: 'flex', gap: 6, padding: '8px 10px', flexWrap: 'wrap', borderTop: '1px solid #E7ECF3' }}>
-            {chips.map((c) => (<button key={c} className="v2-btn ghost" style={{ fontSize: 12, padding: '3px 8px' }} onClick={() => send(c)} disabled={busy}>{c}</button>))}
+          <div style={{ display: 'flex', gap: 6, padding: '8px 10px', flexWrap: 'wrap', borderTop: '1px solid #E7ECF3', flexShrink: 0 }}>
+            {chips.map((c) => (
+              <button key={c} style={{ ...chipStyle, opacity: busy ? .5 : 1 }} disabled={busy} onClick={() => send(c)}>{c}</button>
+            ))}
           </div>
-          <div style={{ display: 'flex', gap: 8, padding: '10px 12px', borderTop: '1px solid #E7ECF3' }}>
-            <input className="v2-fm-i" style={{ flex: 1 }} value={input} placeholder="例如：把「XX智能体」设为推荐并排到第一"
+          <div style={{ display: 'flex', gap: 8, padding: '10px 12px', borderTop: '1px solid #E7ECF3', flexShrink: 0 }}>
+            <input ref={inputRef} className="v2-fm-i" style={{ flex: 1, minWidth: 0, width: 'auto', height: 36, fontSize: 13 }}
+              value={input} placeholder="例如：把「XX智能体」设为推荐并排到第一"
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} disabled={busy} />
-            <button className="v2-btn" onClick={() => send()} disabled={busy || !input.trim()}>发送</button>
+            <button className="v2-btn" style={{ flexShrink: 0, whiteSpace: 'nowrap', height: 36, padding: '0 16px', borderRadius: 10 }}
+              onClick={() => send()} disabled={busy || !input.trim()}>发送</button>
           </div>
         </div>
       )}
